@@ -2,7 +2,10 @@
 
 **CyberDeckSynth** is a standalone, dual-ESP32 hardware generative groovebox, synthesizer, and live performance FX deck. Designed around a strict **Harmonic Lock** music engine and a tactile zero-menu interface, it lets performers sculpt Techno, Synthwave, and Cyberpunk tracks in real time without ever hitting a wrong note.
 
----
+![CyberDeckSynth Photo #1](docs/images/1.jpg)
+
+## Demo
+10min video demo is available on [YouTube](https://youtu.be/wwtPYS6dv0I?si=pN3J2uyvj4zPo4TN).
 
 ## Key Highlights
 
@@ -17,7 +20,7 @@
 * **3-Mode Zero-Flicker Smart HUD (ST7789 320×240):** Real-time Synth Cockpit, 16-Band Spectrum Analyzer, and Cyber Oscilloscope with interactive glitch/freeze FX states and pop-up parameter telemetry.
 * **Auto-Saving NVS Memory:** All encoder states persist automatically across power cycles with a single 2-button hardware factory reset.
 
----
+![CyberDeckSynth Photo #2](docs/images/2.jpg)
 
 ## Quick-Start Control Map
 
@@ -35,7 +38,7 @@
 * **Toggle `DKILL` ON + `SHIM` ≥ 25%** — Engage **Cinematic Auto-Drone** (hold `ARP` to play arpeggios over the pad).
 * **Hold ≥ 0.3s & Release `FILL` / `RISE` / `STOP` / `STUT`** — Arm **Smart Auto-Drop** + **HUD Strobe**.
 
----
+![CyberDeckSynth Photo #3](docs/images/3.jpg)
 
 ## Repository Structure
 
@@ -65,7 +68,7 @@ CyberDeckSynth/
         └── vox_samples.h             # Flash µ-law radio voice sample bank
 ```
 
----
+![CyberDeckSynth Photo #4](docs/images/4.jpg)
 
 ## Building & Flashing
 
@@ -80,7 +83,7 @@ Both boards are built with **Arduino / PlatformIO** targeting **ESP32-S3** (dual
 3. **Power Up Verification:**
    * On the ST7789 top status bar, both **`E2`** (UART link) and **`I2S`** (audio stream active) badges should turn **green**.
 
----
+![CyberDeckSynth Photo #5](docs/images/5.jpg)
 
 ## Further Documentation
 
