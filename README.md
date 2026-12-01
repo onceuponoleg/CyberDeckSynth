@@ -84,7 +84,8 @@ Both boards are built with **Arduino / PlatformIO** targeting **ESP32-S3** (dual
 
 ## Further Documentation
 
-* **[User Guide (`docs/USER_GUIDE.md`)](docs/USER_GUIDE.md)** — Complete walkthrough of every control, mode, and performance technique.
-* **[DSP & Algorithms (`docs/DSP_AND_ALGORITHMS.md`)](docs/DSP_AND_ALGORITHMS.md)** — Mathematical breakdown of every oscillator, filter, generative engine, and effect.
-* **[Architecture & Developer Guide (`docs/ARCHITECTURE_AND_DEV_GUIDE.md`)](docs/ARCHITECTURE_AND_DEV_GUIDE.md)** — Wire protocols, I2S timing, memory maps, and customization instructions.
-* **[Enclosure & Hardware Guide (`docs/ENCLOSURE_AND_HARDWARE.md`)](docs/ENCLOSURE_AND_HARDWARE.md)** — V5.2 3D-printable Slim Acoustic chassis, OpenSCAD exports, fastener BOM, and assembly guide.
+* **[User Guide (`docs/USER_GUIDE.md`)](docs/USER_GUIDE.MD)** — Complete walkthrough of every control, mode, and performance technique.
+* **[DSP & Algorithms (`docs/DSP_AND_ALGORITHMS.md`)](docs/DSP_AND_ALGORITHMS.MD)** — Mathematical breakdown of every oscillator, filter, generative engine, and effect.
+* **[Architecture & Developer Guide (`docs/ARCHITECTURE_AND_DEV_GUIDE.md`)](docs/ARCHITECTURE_AND_DEV_GUIDE.MD)** — Wire protocols, I2S timing, memory maps, and customization instructions.
+* **[Enclosure & Hardware Guide (`docs/ENCLOSURE_AND_HARDWARE.md`)](docs/ENCLOSURE_AND_HARDWARE.MD)** — V5.2 3D-printable Slim Acoustic chassis, OpenSCAD exports, fastener BOM, and assembly guide.
+* **[Wiring Diagram & Pinout (`docs/WIRING_DIAGRAM.MD`)](docs/WIRING_DIAGRAM.MD)** — Complete Mermaid electrical schematics, discrete component wiring, verified V5.2 pinouts, and safety checklist.
