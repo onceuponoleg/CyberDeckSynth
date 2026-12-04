@@ -6,8 +6,6 @@
 #include "drum_samples.h"
 
 // ---------------- 0A. ПСИХОАКУСТИЧЕСКИЙ «ВИРТУАЛЬНЫЙ САБ-БАС» ----------------
-// Выделяет инфра-низ < 105 Гц, синтезирует 2-ю и 3-ю гармоники (95..260 Гц) и мягко
-// подбирает неслышимый гул < 55 Гц — малый динамик получает глубокий «клубный» низ.
 class VirtualSubBass {
 public:
     void init() {
@@ -15,23 +13,19 @@ public:
     }
 
     inline float process(float x, float amount) {
-        // 1. 2-полюсный LPF ~105 Гц
         lpSub1_ = sanitize(lpSub1_ + 0.0148f * (x - lpSub1_));
         lpSub2_ = sanitize(lpSub2_ + 0.0148f * (lpSub1_ - lpSub2_));
         float sub = lpSub2_;
 
-        // 2. Чистые 2-я (октава вверх) и 3-я (квинтовая теплота) гармоники
         float h2 = sub * sub * 2.9f;
         float s3 = sub * 2.5f;
         float h3 = (s3 / (1.0f + fabsf(s3))) - sub * 1.12f;
         float rawHarm = h2 * 0.74f + h3 * 0.36f;
 
-        // 3. Полосовой фильтр гармоник: HPF ~90 Гц (без DC) + LPF ~260 Гц (без грязи)
         hpDc_   = sanitize(hpDc_ + 0.0128f * (rawHarm - hpDc_));
         float acHarm = rawHarm - hpDc_;
         lpHarm_ = sanitize(lpHarm_ + 0.0363f * (acHarm - lpHarm_));
 
-        // 4. Контроль инфра-гула < 55 Гц (экономит запас под HpFilter75 и MAX98357A)
         lpRumble_ = sanitize(lpRumble_ + 0.0078f * (x - lpRumble_));
         float tightBase = x - lpRumble_ * 0.45f;
 
@@ -43,10 +37,7 @@ private:
     float hpDc_ = 0.0f, lpHarm_ = 0.0f, lpRumble_ = 0.0f;
 };
 
-// ---------------- 0B. КИНЕМАТОГРАФИЧНЫЙ МНОГОСЛОЙНЫЙ ДРОН ----------------
-// Полностью отвязан от 16-шаговой сетки: 4 некратных LFO (бесконечная эволюция),
-// плавное перетекание аккордовых интервалов + асинхронные «звёздные» FM-переливы.
-// Отдаёт раздельный выход: subL -> канал L (плотный саб), padR -> канал R (в Shimmer/Echo!).
+// ---------------- 0B. КИНЕМАТОГРАФИЧНЫЙ ДРОН (CS-80 / ANALOG BRASS / GLASS AIR) ----------------
 class CinematicDrone {
 public:
     void init() {
@@ -65,20 +56,22 @@ public:
     }
 
     void onStep(uint8_t rootMidi, int8_t chordSemi, uint8_t scaleId, uint8_t tens) {
-        static const int8_t SCALES[6][8] = {
+        static const int8_t SCALES[9][8] = {
             {0, 1, 3, 5, 7, 8, 10, 12},
-            {0, 2, 3, 5, 7, 9, 10, 12},
+            {0, 1, 4, 5, 7, 8, 10, 12},
             {0, 2, 3, 5, 7, 8, 10, 12},
-            {0, 2, 4, 7, 9, 11, 12, 14},
+            {0, 2, 3, 5, 7, 9, 10, 12},
             {0, 2, 3, 7, 8, 12, 14, 15},
-            {0, 2, 4, 6, 7, 9, 11, 12}
+            {0, 2, 3, 5, 7, 8, 11, 12},
+            {0, 2, 3, 5, 7, 10, 12, 14},
+            {0, 2, 3, 5, 7, 8, 10, 12},
+            {0, 2, 3, 5, 7, 9, 10, 12}
         };
 
         rootMidi_  = rootMidi;
         chordSemi_ = chordSemi;
-        scaleId_   = scaleId % 6;
+        scaleId_   = scaleId % 9;
 
-        // Медленное гармоническое перетекание без привязки к каждой доле (раз в 18..34 шагов)
         if (++morphCnt_ >= morphNext_) {
             morphCnt_ = 0;
             uint32_t r = nextRand();
@@ -89,23 +82,21 @@ public:
             while (subMidi > 46) subMidi -= 12;
             tgtSubFreq_ = midiToFreq((float)subMidi);
 
-            int base = subMidi + 12; // C3..B3
+            int base = subMidi + 12;
             const int8_t* sc = SCALES[scaleId_];
 
-            // Выбор выразительной верхней краски (9-я / 7-я / 11-я / квинта строго в ладу!)
             uint8_t colorPool[4] = {1, 4, 5, 6};
             int colorDeg = colorPool[(r >> 8) & 3];
             int colorOct = (tens > 50 || ((r >> 12) & 1)) ? 12 : 0;
 
-            tgtFreq_[0] = midiToFreq((float)base);                       // Тоника
-            tgtFreq_[1] = midiToFreq((float)(base + sc[4]));             // Квинта
-            tgtFreq_[2] = midiToFreq((float)(base + 12 + sc[2]));        // Воздушная терция (+октава)
-            tgtFreq_[3] = midiToFreq((float)(base + colorOct + sc[colorDeg])); // Плавающая краска
+            tgtFreq_[0] = midiToFreq((float)base);
+            tgtFreq_[1] = midiToFreq((float)(base + sc[4]));
+            tgtFreq_[2] = midiToFreq((float)(base + 12 + sc[2]));
+            tgtFreq_[3] = midiToFreq((float)(base + colorOct + sc[colorDeg]));
         }
     }
 
     inline void render(const ControlSnapshot& c, float macroEnergy, float& outSubL, float& outPadR) {
-        // 4 иррациональных LFO — не синхронизируются никогда -> живое дыхание без цикла
         lfoA_ += 0.061f / SAMPLE_RATE; if (lfoA_ >= 1.0f) lfoA_ -= 1.0f;
         lfoB_ += 0.097f / SAMPLE_RATE; if (lfoB_ >= 1.0f) lfoB_ -= 1.0f;
         lfoC_ += 0.153f / SAMPLE_RATE; if (lfoC_ >= 1.0f) lfoC_ -= 1.0f;
@@ -120,7 +111,7 @@ public:
         float cut01   = c.cut   * 0.01f;
         float growl01 = c.growl * 0.01f;
 
-        // 1. ГЛУБОКИЙ САБ-СЛОЙ (уходит в L-шину -> чистый, без размазывания ревербом)
+        // 1. САБ-СЛОЙ (шина L)
         curSubFreq_ += 0.000035f * (tgtSubFreq_ - curSubFreq_);
         subPh_ += curSubFreq_ / SAMPLE_RATE;
         if (subPh_ >= 1.0f) subPh_ -= 1.0f;
@@ -130,40 +121,87 @@ public:
         subLp_ = sanitize(subLp_ + (0.018f + cut01 * 0.035f) * (subRaw - subLp_));
         outSubL = fastTanh(subLp_ * (1.25f + growl01 * 0.70f)) * 0.68f;
 
-        // 2. 4-ГОЛОСНЫЙ ЭВОЛЮЦИОНИРУЮЩИЙ ХОР / ПЭД (уходит в R-шину -> в Shimmer + Echo!)
-        float detune = 0.0022f + timb01 * 0.0060f;
-        float padSum = 0.0f;
-        for (int i = 0; i < 4; i++) {
-            curFreq_[i] += 0.000032f * (tgtFreq_[i] - curFreq_[i]); // ~1.4 сек скольжение
-            float d = (i == 0) ? (0.0012f * sD)
-                    : ((i & 1) ? detune * (1.0f + 0.35f * sB) : -detune * (1.0f + 0.35f * sC));
-            ph_[i] += clampf((curFreq_[i] * (1.0f + d)) / SAMPLE_RATE, 0.0001f, 0.42f);
-            if (ph_[i] >= 1.0f) ph_[i] -= 1.0f;
+        // 2. ПЭД / ДРОН (шина R)
+        float padOut = 0.0f;
 
-            // Морф ручкой TIMB: чистый синус/треугольник -> тёплый CS-80 пило-хор
-            float pureSin = fastSin01(ph_[i]);
-            float softTri = 1.0f - 4.0f * fabsf(ph_[i] - 0.5f);
-            float softSaw = (ph_[i] * 2.0f - 1.0f) * 0.72f;
-            float baseW   = pureSin * 0.55f + softTri * 0.45f;
-            float v       = baseW * (1.0f - timb01 * 0.58f) + softSaw * (timb01 * 0.58f);
+        if (c.eng == 2) {
+            // GLASS AIR DRONE (кристальный воздушный пэд)
+            float detune = 0.0014f + timb01 * 0.0032f;
+            float airSum = 0.0f;
+            for (int i = 0; i < 4; i++) {
+                curFreq_[i] += 0.000035f * (tgtFreq_[i] - curFreq_[i]);
+                float mult = (i >= 2) ? 2.0f : 1.0f;
+                float d    = (i & 1) ? detune : -detune;
+                ph_[i] += clampf((curFreq_[i] * mult * (1.0f + d)) / SAMPLE_RATE, 0.0001f, 0.42f);
+                if (ph_[i] >= 1.0f) ph_[i] -= 1.0f;
 
-            // Независимое дыхание каждого из 4 голосов
-            float breath = (i == 0) ? (0.68f + 0.28f * sA)
-                         : ((i == 1) ? (0.55f + 0.38f * sB)
-                         : ((i == 2) ? (0.42f + 0.44f * sC) : (0.35f + 0.48f * (-sD))));
-            padSum += v * breath;
+                float pureSin = fastSin01(ph_[i]);
+                float softTri = 1.0f - 4.0f * fabsf(ph_[i] - 0.5f);
+                float v       = pureSin * (0.75f - timb01 * 0.25f) + softTri * (0.25f + timb01 * 0.25f);
+                float br      = (i == 0) ? (0.65f + 0.25f * sA)
+                              : ((i == 1) ? (0.55f + 0.30f * sB)
+                              : ((i == 2) ? (0.35f + 0.35f * sC) : (0.30f + 0.35f * (-sD))));
+                airSum += v * br;
+            }
+            airSum *= 0.28f;
+            float alpha = 0.020f + cut01 * cut01 * 0.26f;
+            lp1_ = sanitize(lp1_ + alpha * (airSum - lp1_));
+            padOut = fastTanh(lp1_ * 1.10f) * 0.68f;
+        } else if (c.eng == 1) {
+            // ANALOG BRASS DRONE (глубокие духовые квинты без резонаторного свиста)
+            float detune = 0.0032f + timb01 * 0.0055f;
+            float brsSum = 0.0f;
+            for (int i = 0; i < 4; i++) {
+                curFreq_[i] += 0.000035f * (tgtFreq_[i] - curFreq_[i]);
+                float d = (i & 1) ? detune : -detune;
+                ph_[i] += clampf((curFreq_[i] * (1.0f + d)) / SAMPLE_RATE, 0.0001f, 0.42f);
+                if (ph_[i] >= 1.0f) ph_[i] -= 1.0f;
+
+                float saw = ph_[i] * 2.0f - 1.0f;
+                float sq  = (ph_[i] < (0.32f + 0.14f * sC)) ? 0.80f : -0.80f;
+                float v   = saw * 0.65f + sq * 0.35f;
+                float br  = (i < 2) ? (0.65f + 0.28f * sA) : (0.40f + 0.42f * sB);
+                brsSum += v * br;
+            }
+            brsSum *= 0.26f;
+            float cutNorm = clampf(0.08f + cut01 * 0.48f + 0.16f * sA + 0.08f * macroEnergy, 0.04f, 0.78f);
+            float alpha   = 0.010f + cutNorm * cutNorm * 0.20f;
+            lp1_ = sanitize(lp1_ + alpha * (brsSum - lp1_));
+            lp2_ = sanitize(lp2_ + alpha * (lp1_ - lp2_));
+            padOut = fastTanh(lp2_ * (1.25f + growl01 * 0.80f)) * 0.72f;
+        } else {
+            // Классический CS-80 хор (SAW)
+            float detune = 0.0022f + timb01 * 0.0060f;
+            float padSum = 0.0f;
+            for (int i = 0; i < 4; i++) {
+                curFreq_[i] += 0.000032f * (tgtFreq_[i] - curFreq_[i]);
+                float d = (i == 0) ? (0.0012f * sD)
+                        : ((i & 1) ? detune * (1.0f + 0.35f * sB) : -detune * (1.0f + 0.35f * sC));
+                ph_[i] += clampf((curFreq_[i] * (1.0f + d)) / SAMPLE_RATE, 0.0001f, 0.42f);
+                if (ph_[i] >= 1.0f) ph_[i] -= 1.0f;
+
+                float pureSin = fastSin01(ph_[i]);
+                float softTri = 1.0f - 4.0f * fabsf(ph_[i] - 0.5f);
+                float softSaw = (ph_[i] * 2.0f - 1.0f) * 0.72f;
+                float baseW   = pureSin * 0.55f + softTri * 0.45f;
+                float v       = baseW * (1.0f - timb01 * 0.58f) + softSaw * (timb01 * 0.58f);
+
+                float breath = (i == 0) ? (0.68f + 0.28f * sA)
+                             : ((i == 1) ? (0.55f + 0.38f * sB)
+                             : ((i == 2) ? (0.42f + 0.44f * sC) : (0.35f + 0.48f * (-sD))));
+                padSum += v * breath;
+            }
+            padSum *= 0.28f;
+
+            float cutNorm = clampf(0.10f + cut01 * 0.56f + 0.14f * sA + 0.08f * macroEnergy, 0.04f, 0.85f);
+            float alpha   = 0.008f + cutNorm * cutNorm * 0.22f;
+            lp1_ = sanitize(lp1_ + alpha * (padSum - lp1_));
+            lp2_ = sanitize(lp2_ + alpha * (lp1_ - lp2_));
+
+            padOut = fastTanh(lp2_ * (1.20f + growl01 * 1.10f)) * 0.78f;
         }
-        padSum *= 0.28f;
 
-        // Медленно дышащий 2-полюсный тёплый фильтр (CUT + sA + macroEnergy)
-        float cutNorm = clampf(0.10f + cut01 * 0.56f + 0.14f * sA + 0.08f * macroEnergy, 0.04f, 0.85f);
-        float alpha   = 0.008f + cutNorm * cutNorm * 0.22f;
-        lp1_ = sanitize(lp1_ + alpha * (padSum - lp1_));
-        lp2_ = sanitize(lp2_ + alpha * (lp1_ - lp2_));
-
-        float padOut = fastTanh(lp2_ * (1.20f + growl01 * 1.10f)) * 0.78f;
-
-        // 3. АСИНХРОННЫЕ «ЗВЁЗДНЫЕ» ПЕРЕЛИВЫ (не по сетке такта!)
+        // 3. АСИНХРОННЫЕ «ЗВЁЗДНЫЕ» ПЕРЕЛИВЫ
         if (starCooldown_ > 0) {
             starCooldown_--;
         } else if (c.dens > 8) {
@@ -171,12 +209,12 @@ public:
         }
 
         if (starEnv_ > 0.0005f) {
-            if (starAtk_ < 1.0f) starAtk_ = fminf(1.0f, starAtk_ + 0.0007f); // Мягкий ~32 мс вдох
-            starPh_    += starFreq_ / SAMPLE_RATE;           if (starPh_ >= 1.0f) starPh_ -= 1.0f;
+            if (starAtk_ < 1.0f) starAtk_ = fminf(1.0f, starAtk_ + 0.0007f);
+            starPh_    += starFreq_ / SAMPLE_RATE;            if (starPh_ >= 1.0f) starPh_ -= 1.0f;
             starModPh_ += (starFreq_ * 2.002f) / SAMPLE_RATE; if (starModPh_ >= 1.0f) starModPh_ -= 1.0f;
             float mod   = fastSin01(starModPh_) * (0.22f * starEnv_ * (0.35f + timb01 * 0.65f));
-            float bell  = fastSin01(starPh_ + mod) * starEnv_ * starAtk_ * 0.28f;
-            starEnv_   *= 0.999935f; // Хвост ~2.5 сек (плюс Shimmer на ESP #2)
+            float bell  = fastSin01(starPh_ + mod) * starEnv_ * starAtk_ * 0.26f;
+            starEnv_   *= 0.999935f;
             padOut     += bell;
         }
 
@@ -190,13 +228,16 @@ private:
     }
 
     void triggerStarBell(const ControlSnapshot& c) {
-        static const int8_t SCALES[6][8] = {
+        static const int8_t SCALES[9][8] = {
             {0, 1, 3, 5, 7, 8, 10, 12},
-            {0, 2, 3, 5, 7, 9, 10, 12},
+            {0, 1, 4, 5, 7, 8, 10, 12},
             {0, 2, 3, 5, 7, 8, 10, 12},
-            {0, 2, 4, 7, 9, 11, 12, 14},
+            {0, 2, 3, 5, 7, 9, 10, 12},
             {0, 2, 3, 7, 8, 12, 14, 15},
-            {0, 2, 4, 6, 7, 9, 11, 12}
+            {0, 2, 3, 5, 7, 8, 11, 12},
+            {0, 2, 3, 5, 7, 10, 12, 14},
+            {0, 2, 3, 5, 7, 8, 10, 12},
+            {0, 2, 3, 5, 7, 9, 10, 12}
         };
         uint32_t r = nextRand();
         int deg = (int)(r % 7);
@@ -209,7 +250,6 @@ private:
         starAtk_   = 0.0f;
         starEnv_   = 0.65f + 0.35f * ((float)((r >> 8) & 255) / 255.0f);
 
-        // Интервал между переливами зависит от DENS (от ~1.1 сек до ~5.5 сек, не кратно BPM)
         float dens01 = clampf((float)c.dens * 0.01f, 0.08f, 1.0f);
         float minSec = 0.9f + (1.0f - dens01) * 2.8f;
         float rndSec = ((float)((r >> 16) & 255) / 255.0f) * (1.2f + (1.0f - dens01) * 2.2f);
@@ -227,7 +267,7 @@ private:
     int8_t   chordSemi_;
 };
 
-// ---------------- 1. СБАЛАНСИРОВАННЫЙ МУЛЬТИ-КИТ УДАРНЫХ (PCM + АНАЛОГ + ПЕРКУССИЯ) ----------------
+// ---------------- 1. СБАЛАНСИРОВАННЫЙ МУЛЬТИ-КИТ УДАРНЫХ ----------------
 class DrumSynth {
 public:
     void init() {
@@ -320,12 +360,10 @@ public:
         pGenre_ = genre;
     }
 
-    // Раздельный выход: бочка (для Виртуального саб-баса) + остальные ударные
     inline void process(float punch01, float& outKick, float& outPerc) {
         float kickSum = 0.0f;
         float percSum = 0.0f;
 
-        // 1. Аналоговая бочка
         if (kAmp_ > 0.0005f) {
             if (kAtk_ < 1.0f) kAtk_ = fminf(1.0f, kAtk_ + 0.025f);
             float f = kBase_ + kPit_ * kSwp_;
@@ -337,7 +375,6 @@ public:
             kAmp_ *= kDec_;
         }
 
-        // 2. Flash PCM снейр
         if (snAct_) {
             const DrumSample& ds = DRUM_BANK[snSlot_];
             float smp = (float)ds.data[snPos_++] * (1.0f / 32768.0f);
@@ -345,7 +382,6 @@ public:
             if (snPos_ >= ds.len) snAct_ = false;
         }
 
-        // 3. Flash PCM 909 Clap
         if (clAct_) {
             const DrumSample& ds = DRUM_BANK[2];
             float smp = (float)ds.data[clPos_++] * (1.0f / 32768.0f);
@@ -353,7 +389,6 @@ public:
             if (clPos_ >= ds.len) clAct_ = false;
         }
 
-        // 4. Flash PCM хай-хэт
         if (htAct_) {
             const DrumSample& ds = DRUM_BANK[htSlot_];
             float smp = (float)ds.data[htPos_++] * (1.0f / 32768.0f);
@@ -361,7 +396,6 @@ public:
             if (htPos_ >= ds.len) htAct_ = false;
         }
 
-        // 5. Flash PCM тарелка Crash
         if (crAct_) {
             const DrumSample& ds = DRUM_BANK[5];
             float smp = (float)ds.data[crPos_++] * (1.0f / 32768.0f);
@@ -369,7 +403,6 @@ public:
             if (crPos_ >= ds.len) crAct_ = false;
         }
 
-        // 6. Тело снейра / запасной шум
         if (sAmp_ > 0.0005f || hAmp_ > 0.0005f) {
             rng_ = rng_ * 1664525u + 1013904223u;
             float w  = (float)((int32_t)rng_) * 4.656612e-10f;
@@ -399,7 +432,6 @@ public:
             }
         }
 
-        // 7. Мелодические томы
         if (tAmp_ > 0.0005f) {
             float f = tBase_ + tPit_ * tSwp_;
             tPh_ += f / SAMPLE_RATE;
@@ -409,7 +441,6 @@ public:
             tAmp_ *= 0.99915f;
         }
 
-        // 8. Мелодическая перкуссия
         if (pAmp_ > 0.0005f) {
             pPh1_ += pFreq1_ / SAMPLE_RATE; if (pPh1_ >= 1.0f) pPh1_ -= 1.0f;
             pPh2_ += pFreq2_ / SAMPLE_RATE; if (pPh2_ >= 1.0f) pPh2_ -= 1.0f;
@@ -526,7 +557,7 @@ private:
     uint8_t cnt_ = 0;
 };
 
-// ---------------- 3. ОСНОВНОЙ СИНТЕЗАТОР (SAW / PLS / FM) ----------------
+// ---------------- 3. ОСНОВНОЙ СИНТЕЗАТОР (0: SAW / 1: ACID + HARD-SYNC / 2: MELODIC PLUCK) ----------------
 class LeadSynthDuo {
 public:
     void init() {
@@ -534,37 +565,86 @@ public:
         envMain_.init(SAMPLE_RATE);
         envFilt_.init(SAMPLE_RATE);
         envResp_.init(SAMPLE_RATE);
-        p1_ = p2_ = p3_ = pMod_ = pResp_ = lfoPh_ = 0.0f;
+        p1_ = p2_ = p3_ = pResp_ = lfoPh_ = 0.0f;
         curFreq_ = tgtFreq_ = 220.0f;
         respFreq_ = 330.0f;
+        rng_ = 0x7A319C55u;
+        acdHp_ = 0.0f;
+        plkHarmEnv_ = plkClickEnv_ = plkHp_ = 0.0f;
     }
 
-    void triggerMain(float midiNote, float vel, bool hold, bool slide,
-                     uint8_t eng, uint8_t genre) {
+    void triggerMain(float midiNote, float vel, bool hold, bool slide, uint8_t eng, uint8_t genre) {
         tgtFreq_ = midiToFreq(midiNote);
         slide_   = slide;
         if (!slide_) curFreq_ = tgtFreq_;
 
-        float atk = (eng == 1) ? 0.006f : 0.004f;
-        float dec;
-        if (eng == 1)      dec = (genre == 0) ? 0.30f : ((genre == 1) ? 0.46f : 0.56f);
-        else if (eng == 2) dec = (genre == 2) ? 0.52f : 0.42f;
-        else               dec = (genre == 0) ? 0.28f : ((genre == 1) ? 0.48f : 0.58f);
-        if (hold) dec *= 1.45f;
+        if (eng == 0) {
+            // 0: SUPERSAW
+            float dec = (genre == 0) ? 0.28f : ((genre == 1) ? 0.48f : 0.58f);
+            if (hold) dec *= 1.45f;
+            envMain_.setTimes(0.004f, dec);
+            envMain_.trigger(vel, hold);
+            envFilt_.setTimes(0.005f, dec * 0.85f);
+            envFilt_.trigger(vel, hold);
+        } else if (eng == 1) {
+            // 1: ACID 303 + HARD-SYNC LEAD
+            float dec = (genre == 0) ? 0.24f : ((genre == 1) ? 0.34f : 0.40f);
+            if (hold) dec *= 1.50f;
+            envMain_.setTimes(0.003f, dec);
+            envMain_.trigger(vel, hold || slide);
 
-        envMain_.setTimes(atk, dec);
-        envMain_.trigger(vel, hold);
-        envFilt_.setTimes(atk * 1.15f, (eng == 2) ? 0.18f : (dec * 0.85f));
-        envFilt_.trigger(vel, hold);
+            float fDec = (genre == 0) ? 0.13f : 0.18f;
+            envFilt_.setTimes(0.002f, fDec);
+            envFilt_.trigger(vel, slide);
+        } else {
+            // 2: CLEAN MELODIC PLUCK
+            float dec = (genre == 0) ? 0.15f : ((genre == 1) ? 0.22f : 0.25f);
+            if (hold) dec *= 1.55f;
+            envMain_.setTimes(0.002f, dec);
+            envMain_.trigger(vel, false);
+
+            float fDec = (genre == 0) ? 0.085f : 0.125f;
+            envFilt_.setTimes(0.0015f, fDec);
+            envFilt_.trigger(vel, false);
+
+            plkHarmEnv_  = vel;
+            plkClickEnv_ = vel;
+        }
     }
 
-    void triggerResp(float midiNote, float vel) {
+    void triggerResp(float midiNote, float vel, uint8_t eng) {
         respFreq_ = midiToFreq(midiNote);
-        envResp_.setTimes(0.014f, 0.34f);
-        envResp_.trigger(vel, false);
+        if (eng == 1) {
+            envResp_.setTimes(0.006f, 0.24f);
+            envResp_.trigger(vel, false);
+        } else if (eng == 2) {
+            envResp_.setTimes(0.004f, 0.17f);
+            envResp_.trigger(vel, false);
+        } else {
+            envResp_.setTimes(0.014f, 0.34f);
+            envResp_.trigger(vel, false);
+        }
     }
 
-    float process(uint8_t eng, float cut01, float timb01, float tens01) {
+    float process(uint8_t eng, float cut01, float timb01, float tens01, float growl01,
+                  float leadVol, float respVol) {
+        if (eng == 1) {
+            return processAcidSync(cut01, timb01, tens01, growl01, leadVol, respVol);
+        }
+        if (eng == 2) {
+            return processPluck(cut01, timb01, tens01, growl01, leadVol, respVol);
+        }
+        return processSupersaw(cut01, timb01, tens01, leadVol, respVol);
+    }
+
+private:
+    inline float nextWhite() {
+        rng_ = rng_ * 1664525u + 1013904223u;
+        return (float)((int32_t)rng_) * 4.656612e-10f;
+    }
+
+    // ---------------- ДВИЖОК 0: SUPERSAW ----------------
+    float processSupersaw(float cut01, float timb01, float tens01, float leadVol, float respVol) {
         if (slide_) {
             curFreq_ += (tgtFreq_ - curFreq_) * 0.0026f;
         }
@@ -574,52 +654,28 @@ public:
         float aResp = envResp_.process();
 
         float rawMain = 0.0f;
-        if (aMain > 0.0003f) {
-            float dt = clampf(curFreq_ / SAMPLE_RATE, 0.0001f, 0.45f);
+        if (aMain > 0.0003f && leadVol > 0.001f) {
+            float dt  = clampf(curFreq_ / SAMPLE_RATE, 0.0001f, 0.45f);
+            float det = 0.0015f + timb01 * 0.012f;
+            float dt2 = dt * (1.0f + det);
+            float dt3 = dt * (1.0f - det * 0.95f);
+            p1_ += dt;  if (p1_ >= 1.0f) p1_ -= 1.0f;
+            p2_ += dt2; if (p2_ >= 1.0f) p2_ -= 1.0f;
+            p3_ += dt3; if (p3_ >= 1.0f) p3_ -= 1.0f;
 
-            if (eng == 0) {
-                float det = 0.0015f + timb01 * 0.012f;
-                float dt2 = dt * (1.0f + det);
-                float dt3 = dt * (1.0f - det * 0.95f);
-                p1_ += dt;  if (p1_ >= 1.0f) p1_ -= 1.0f;
-                p2_ += dt2; if (p2_ >= 1.0f) p2_ -= 1.0f;
-                p3_ += dt3; if (p3_ >= 1.0f) p3_ -= 1.0f;
-
-                float s1 = (2.0f * p1_ - 1.0f) - polyBlep(dt,  p1_);
-                float s2 = (2.0f * p2_ - 1.0f) - polyBlep(dt2, p2_);
-                float s3 = (2.0f * p3_ - 1.0f) - polyBlep(dt3, p3_);
-                rawMain = (s1 * 0.42f + s2 * 0.30f + s3 * 0.30f) * aMain * 0.85f;
-            } else if (eng == 1) {
-                pMod_ += (1.1f + timb01 * 2.4f) / SAMPLE_RATE;
-                if (pMod_ >= 1.0f) pMod_ -= 1.0f;
-                float pw = clampf(0.50f - timb01 * 0.34f + fastSin01(pMod_) * 0.08f, 0.12f, 0.88f);
-
-                p1_ += dt;          if (p1_ >= 1.0f) p1_ -= 1.0f;
-                p2_ += dt * 1.498f; if (p2_ >= 1.0f) p2_ -= 1.0f;
-                p3_ += dt * 0.5f;   if (p3_ >= 1.0f) p3_ -= 1.0f;
-
-                float sq  = ((p1_ < pw) ? 1.0f : -1.0f) + polyBlep(dt, p1_);
-                float sq5 = ((p2_ < 0.5f) ? 1.0f : -1.0f) * (0.14f + timb01 * 0.24f);
-                float sub = fastSin01(p3_) * 0.28f;
-                rawMain = (sq * 0.58f + sq5 + sub) * aMain * 0.72f;
-            } else {
-                float ratio = (timb01 > 0.72f) ? 3.0f : 2.0f;
-                p2_ += dt * ratio; if (p2_ >= 1.0f) p2_ -= 1.0f;
-                float modIdx = (0.04f + timb01 * 0.34f) * (0.15f + 0.85f * fEnv);
-                float mod = fastSin01(p2_) * modIdx;
-
-                p1_ += dt; if (p1_ >= 1.0f) p1_ -= 1.0f;
-                rawMain = fastSin01(p1_ + mod) * 0.58f * aMain;
-            }
+            float s1 = (2.0f * p1_ - 1.0f) - polyBlep(dt,  p1_);
+            float s2 = (2.0f * p2_ - 1.0f) - polyBlep(dt2, p2_);
+            float s3 = (2.0f * p3_ - 1.0f) - polyBlep(dt3, p3_);
+            rawMain = (s1 * 0.42f + s2 * 0.30f + s3 * 0.30f) * aMain * 0.85f * leadVol;
         }
 
         float rawResp = 0.0f;
-        if (aResp > 0.0003f) {
+        if (aResp > 0.0003f && respVol > 0.001f) {
             float dtR = clampf(respFreq_ / SAMPLE_RATE, 0.0001f, 0.45f);
             pResp_ += dtR; if (pResp_ >= 1.0f) pResp_ -= 1.0f;
             float tri  = 1.0f - 4.0f * fabsf(pResp_ - 0.5f);
             float sinv = fastSin01(pResp_);
-            rawResp = (tri * 0.48f + sinv * 0.52f) * aResp * 0.40f;
+            rawResp = (tri * 0.48f + sinv * 0.52f) * aResp * 0.40f * respVol;
         }
 
         if ((cnt_++ & 7) == 0) {
@@ -636,13 +692,162 @@ public:
         return flt_.process(rawMain + rawResp);
     }
 
-private:
+    // ---------------- ДВИЖОК 1: ACID 303 + HARD-SYNC LEAD ----------------
+    // 0% TIMB = булькающий TB-303 Acid; 100% TIMB = выразительный киберпанк Hard-Sync
+    float processAcidSync(float cut01, float timb01, float tens01, float growl01,
+                          float leadVol, float respVol) {
+        if (slide_) {
+            curFreq_ += (tgtFreq_ - curFreq_) * 0.0028f;
+        }
+
+        float aMain = envMain_.process();
+        float fEnv  = envFilt_.process();
+        float aResp = envResp_.process();
+
+        if (aMain < 0.0003f && aResp < 0.0003f) {
+            acdHp_ *= 0.95f;
+            return 0.0f;
+        }
+
+        float rawMain = 0.0f;
+        if (aMain > 0.0003f && leadVol > 0.001f) {
+            float dt       = clampf(curFreq_ / SAMPLE_RATE, 0.0002f, 0.42f);
+            float syncMult = 1.0f + timb01 * 2.1f + fEnv * (0.25f + timb01 * 1.55f);
+            float dtSync   = clampf(dt * syncMult, 0.0002f, 0.46f);
+
+            p1_ += dt;
+            p2_ += dtSync;
+            if (p1_ >= 1.0f) {
+                p1_ -= 1.0f;
+                // Дробный сброс фазы ведомого осциллятора (классический аналоговый Hard-Sync без джиттера)
+                float rst = p1_ * syncMult;
+                p2_ = rst - (float)((int)rst);
+            } else if (p2_ >= 1.0f) {
+                p2_ -= 1.0f;
+            }
+
+            p3_ += dt * 0.5f;
+            if (p3_ >= 1.0f) p3_ -= 1.0f;
+
+            float saw1  = (2.0f * p1_ - 1.0f) - polyBlep(dt, p1_);
+            float pHalf = p1_ + 0.5f;
+            if (pHalf >= 1.0f) pHalf -= 1.0f;
+            float sq1   = ((p1_ < 0.5f) ? 1.0f : -1.0f) + polyBlep(dt, p1_) - polyBlep(dt, pHalf);
+
+            float acidCore = saw1 * 0.56f + sq1 * 0.44f;
+            float syncWave = (2.0f * p2_ - 1.0f) * 0.62f + fastSin01(p2_) * 0.38f;
+            float subBody  = fastSin01(p3_) * 0.22f;
+
+            float syncMix = clampf(timb01 * 1.10f, 0.0f, 0.84f);
+            float osc     = acidCore * (1.0f - syncMix * 0.58f) + syncWave * syncMix + subBody;
+            rawMain = osc * aMain * 0.72f * leadVol;
+        }
+
+        float rawResp = 0.0f;
+        if (aResp > 0.0003f && respVol > 0.001f) {
+            float dtR = clampf(respFreq_ / SAMPLE_RATE, 0.0002f, 0.44f);
+            pResp_ += dtR; if (pResp_ >= 1.0f) pResp_ -= 1.0f;
+            float triR = 1.0f - 4.0f * fabsf(pResp_ - 0.5f);
+            rawResp = (triR * 0.52f + fastSin01(pResp_) * 0.48f) * aResp * 0.40f * respVol;
+        }
+
+        if ((cnt_++ & 7) == 0) {
+            float baseCut = 110.0f * powf(36.0f, cut01); // 110..3960 Гц
+            float envSpan = 850.0f + cut01 * 2900.0f + tens01 * 1500.0f;
+            float dynCut  = clampf(baseCut + fEnv * envSpan, 100.0f, 8200.0f);
+            float res     = clampf(0.28f + tens01 * 0.28f + growl01 * 0.14f, 0.24f, 0.64f);
+            flt_.setParams(dynCut, res);
+        }
+
+        float filt = flt_.process(rawMain + rawResp);
+
+        // Обрез мути ниже ~170 Гц -> кислотный лид пробивает микс, не конфликтуя с басом
+        acdHp_ = sanitize(acdHp_ + (filt - acdHp_) * 0.024f);
+        float clean = filt - acdHp_;
+
+        return fastTanh(clean * (1.10f + growl01 * 0.50f)) * 0.80f;
+    }
+
+    // ---------------- ДВИЖОК 2: PLK (ЧИСТЫЙ МЕЛОДИЧЕСКИЙ ПЛАК) ----------------
+    float processPluck(float cut01, float timb01, float tens01, float growl01,
+                       float leadVol, float respVol) {
+        if (slide_) {
+            curFreq_ += (tgtFreq_ - curFreq_) * 0.0030f;
+        }
+
+        float aMain = envMain_.process();
+        float fEnv  = envFilt_.process();
+        float aResp = envResp_.process();
+
+        if (aMain < 0.0003f && aResp < 0.0003f) {
+            plkHp_ *= 0.95f;
+            return 0.0f;
+        }
+
+        float rawMain = 0.0f;
+        if (aMain > 0.0003f && leadVol > 0.001f) {
+            float dt  = clampf(curFreq_ / SAMPLE_RATE, 0.0002f, 0.44f);
+            float det = 0.0015f + timb01 * 0.0055f;
+            float dt2 = dt * (1.0f + det);
+            float dt3 = clampf(dt * ((timb01 > 0.65f) ? 3.0f : 2.0f), 0.0002f, 0.46f);
+
+            p1_ += dt;  if (p1_ >= 1.0f) p1_ -= 1.0f;
+            p2_ += dt2; if (p2_ >= 1.0f) p2_ -= 1.0f;
+            p3_ += dt3; if (p3_ >= 1.0f) p3_ -= 1.0f;
+
+            float tri1 = 1.0f - 4.0f * fabsf(p1_ - 0.5f);
+            float saw1 = (2.0f * p1_ - 1.0f) - polyBlep(dt,  p1_);
+            float saw2 = (2.0f * p2_ - 1.0f) - polyBlep(dt2, p2_);
+            float harm = fastSin01(p3_) * plkHarmEnv_;
+
+            float sawBlend = clampf(timb01 * 1.4f, 0.0f, 1.0f);
+            float body  = tri1 * (1.0f - sawBlend * 0.65f) + (saw1 * 0.55f + saw2 * 0.45f) * (sawBlend * 0.65f);
+            float spark = harm * (0.14f + timb01 * 0.40f);
+
+            float click = 0.0f;
+            if (plkClickEnv_ > 0.002f) {
+                click = nextWhite() * plkClickEnv_ * (0.05f + cut01 * 0.06f);
+                plkClickEnv_ *= 0.955f;
+            }
+            plkHarmEnv_ *= 0.99935f;
+
+            rawMain = (body * 0.72f + spark + click) * aMain * leadVol;
+        }
+
+        float rawResp = 0.0f;
+        if (aResp > 0.0003f && respVol > 0.001f) {
+            float dtR = clampf(respFreq_ / SAMPLE_RATE, 0.0002f, 0.44f);
+            pResp_ += dtR; if (pResp_ >= 1.0f) pResp_ -= 1.0f;
+            float triR = 1.0f - 4.0f * fabsf(pResp_ - 0.5f);
+            rawResp = (triR * 0.50f + fastSin01(pResp_) * 0.50f) * aResp * 0.36f * respVol;
+        }
+
+        if ((cnt_++ & 7) == 0) {
+            float baseCut = 180.0f * powf(24.0f, cut01);
+            float envSpan = 900.0f + cut01 * 3800.0f + timb01 * 1600.0f;
+            float dynCut  = clampf(baseCut + fEnv * envSpan, 160.0f, 8400.0f);
+            float res     = clampf(0.14f + tens01 * 0.24f + growl01 * 0.16f, 0.12f, 0.48f);
+            flt_.setParams(dynCut, res);
+        }
+
+        float filt = flt_.process(rawMain + rawResp);
+
+        plkHp_ = sanitize(plkHp_ + (filt - plkHp_) * 0.030f);
+        float clean = filt - plkHp_;
+
+        return fastTanh(clean * (1.05f + growl01 * 0.35f)) * 0.78f;
+    }
+
     MoogLadder flt_;
     AdEnv      envMain_, envFilt_, envResp_;
-    float p1_ = 0, p2_ = 0, p3_ = 0, pMod_ = 0, pResp_ = 0, lfoPh_ = 0;
+    float p1_ = 0, p2_ = 0, p3_ = 0, pResp_ = 0, lfoPh_ = 0;
     float curFreq_ = 220.0f, tgtFreq_ = 220.0f, respFreq_ = 330.0f;
     bool  slide_ = false;
-    uint8_t cnt_ = 0;
+    uint8_t  cnt_ = 0;
+    uint32_t rng_ = 12345u;
+
+    float acdHp_ = 0.0f;
+    float plkHarmEnv_ = 0.0f, plkClickEnv_ = 0.0f, plkHp_ = 0.0f;
 };
 
 // ---------------- 4. ПОЛИФОНИЧЕСКИЙ 3-НОТНЫЙ СТАБ (4-Й ГОЛОС) ----------------
@@ -743,7 +948,7 @@ public:
             synth_.triggerMain(tr.leadMidi, tr.leadVel, tr.leadHold, tr.leadSlide, c.eng, c.genre);
         }
         if (tr.respTrig) {
-            synth_.triggerResp(tr.respMidi, tr.respVel);
+            synth_.triggerResp(tr.respMidi, tr.respVel, c.eng);
         }
         if (tr.chordTrig) {
             chord_.trigger(tr.chordMidi, tr.chordVel, c.genre);
@@ -751,13 +956,11 @@ public:
     }
 
     void renderSample(const ControlSnapshot& c, float& outL, float& outR) {
-        // Плавная интерполяция 8-тактового дыхания и дроп-импакта
         macroCutSmooth_    += (macroCutTarget_    - macroCutSmooth_)    * 0.0005f;
         macroEnergySmooth_ += (macroEnergyTarget_ - macroEnergySmooth_) * 0.0005f;
         if (dropBoostEnv_ > 0.0005f) dropBoostEnv_ *= 0.99990f;
         else dropBoostEnv_ = 0.0f;
 
-        // Плавный бесшовный вход/выход в кинематографичный Дрон
         bool isDrone = (c.dkill != 0 && c.shim >= 25);
         float targetDrone = isDrone ? 1.0f : 0.0f;
         droneMix_ += (isDrone ? 0.000035f : 0.00028f) * (targetDrone - droneMix_);
@@ -767,24 +970,29 @@ public:
         float timb01  = c.timb  * 0.01f;
         float tens01  = c.tens  * 0.01f;
 
-        // Громкость барабанов (TAP + BEAT = 20..200%, дефолт 135%)
-        float drumVol = clampf((float)c.drumGain * 0.01f, 0.20f, 2.00f) * (1.0f + dropBoostEnv_ * 0.22f);
+        // Индивидуальные громкости всех дорожек (0..200% через TAP + энкодер)
+        float drumVol  = clampf((float)c.drumGain  * 0.01f, 0.0f, 2.00f) * (1.0f + dropBoostEnv_ * 0.22f);
+        float bassVol  = clampf((float)c.bassGain  * 0.01f, 0.0f, 2.00f);
+        float leadVol  = clampf((float)c.leadGain  * 0.01f, 0.0f, 2.00f);
+        float chordVol = clampf((float)c.chordGain * 0.01f, 0.0f, 2.00f);
+        float respVol  = clampf((float)c.respGain  * 0.01f, 0.0f, 2.00f);
+        float droneVol = clampf((float)c.droneGain * 0.01f, 0.0f, 2.00f);
 
         float kickSig = 0.0f, percSig = 0.0f;
         drums_.process(growl01, kickSig, percSig);
 
         float bSig = c.soloHold ? 0.0f : bass_.process(cut01, growl01, c.genre);
-        float sSig = c.soloHold ? 0.0f : synth_.process(c.eng, cut01, timb01, tens01);
+        float sSig = c.soloHold ? 0.0f : synth_.process(c.eng, cut01, timb01, tens01, growl01, leadVol, respVol);
         float cSig = c.soloHold ? 0.0f : chord_.process(cut01);
 
-        // Кинематографичный Дрон (разделённый на L=Саб и R=Пэд+Звёзды под Shimmer/Echo!)
         float droneSubL = 0.0f, dronePadR = 0.0f;
         if (droneMix_ > 0.001f && !c.soloHold) {
             drone_.render(c, macroEnergySmooth_, droneSubL, dronePadR);
         }
 
-        // ШИНА L: Виртуальный саб-бас (Бочка + Бас + Саб дрона) + Снейр/Клэп/Хэты/Crash
-        float dryBass = bSig * 0.84f * (1.0f - droneMix_ * 0.92f) + droneSubL * droneMix_;
+        // ШИНА L: Бочка + Бас + Саб дрона + Перкуссия
+        float dryBass = bSig * 0.84f * bassVol * (1.0f - droneMix_ * 0.92f) +
+                        droneSubL * droneVol * droneMix_;
         float lowRaw  = kickSig * drumVol * 0.84f + dryBass;
         float subAmt  = 0.48f + growl01 * 0.38f + dropBoostEnv_ * 0.28f;
         float lowBus  = subBass_.process(lowRaw, subAmt);
@@ -792,11 +1000,12 @@ public:
         float drumTop = percSig * drumVol * 0.82f;
         outL = fastTanh((lowBus + drumTop) * 0.88f);
 
-        // ШИНА R: Лид + Аккорды (с 8-тактовым дыханием) <-> Кинематографичный пэд (в Shimmer/Echo)
-        float synthKeep = c.arpHold ? 0.85f : (1.0f - droneMix_ * 0.92f);
-        float normR = sSig * 0.94f * synthKeep +
-                      cSig * (0.58f + 0.14f * macroEnergySmooth_) * (1.0f - droneMix_ * 0.92f);
-        outR = fastTanh((normR + dronePadR * droneMix_) * 0.92f);
+        // ШИНА R: Лид + Ответ + Аккордовые стабы <-> Пэд дрона
+        float synthKeep  = c.arpHold ? 0.85f : (1.0f - droneMix_ * 0.92f);
+        float chordScale = (c.eng == 2) ? 0.42f : ((c.eng == 1) ? 0.46f : 0.56f);
+        float normR      = sSig * 0.86f * synthKeep +
+                           cSig * chordVol * (chordScale + 0.10f * macroEnergySmooth_) * (1.0f - droneMix_ * 0.92f);
+        outR = fastTanh((normR + dronePadR * droneVol * droneMix_) * 0.88f);
     }
 
 private:

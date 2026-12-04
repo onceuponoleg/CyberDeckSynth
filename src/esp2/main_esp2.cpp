@@ -3,6 +3,7 @@
 #include <math.h>
 #include <driver/i2s.h>
 #include <esp_timer.h>
+#include <esp_system.h>
 #include "pins_esp2.h"
 #include "protocol.h"
 #include "dsp_common.h"
@@ -11,6 +12,11 @@
 Preferences prefs;
 PacketParser<Msg1To2, 0xAA, 0x55> rxParser;
 static CyberFxEngine fxEngine;
+
+// RTC-флаги переживают программный ESP.restart(), но сбрасываются при полном снятии питания
+RTC_NOINIT_ATTR static uint32_t gRtcHealMagic;
+RTC_NOINIT_ATTR static uint8_t  gRtcHealCount;
+constexpr uint32_t RTC_HEAL_MAGIC = 0xC2D3E4F5u;
 
 static portMUX_TYPE fxMux = portMUX_INITIALIZER_UNLOCKED;
 static FxControl    gFxShared;
@@ -44,6 +50,7 @@ FxState fx;
 Msg1To2 e1 = {};
 volatile uint8_t gI2sOk  = 0;
 volatile uint8_t gVuPeak = 0;
+static uint32_t  gBootMs = 0;
 
 struct SavedFx {
     uint32_t magic;
@@ -97,6 +104,15 @@ inline void publishFxCtrl() {
     taskEXIT_CRITICAL(&fxMux);
 }
 
+void openUartBridge() {
+    rxParser.reset();
+    Serial1.end();
+    delay(5);
+    pinMode(UART_RX_PIN, INPUT_PULLUP);
+    Serial1.begin(UART_BRIDGE_BAUD, SERIAL_8N1, UART_RX_PIN, UART_TX_PIN);
+    while (Serial1.available()) Serial1.read();
+}
+
 static const int8_t QUAD_LUT[16] = {
      0, -1,  1,  0,
      1,  0,  0, -1,
@@ -146,27 +162,39 @@ int16_t consumeEncDelta(int idx) {
     return constrain((int16_t)(steps * 2 * mul), (int16_t)-8, (int16_t)8);
 }
 
+// Буферы вынесены в static (0 нагрузки на стек задачи), блок 256 сэмплов (5.8 мс) ->
+// в 2 раза меньше накладных расходов I2S и огромный запас CPU на Core 0 без зависаний
+static int16_t gAudioRxBuf[512];
+static int16_t gAudioTxBuf[512];
+
 void audioTaskEsp2(void*) {
-    int16_t rxBuf[256];
-    int16_t txBuf[256];
     uint8_t locSpec[16];
     int8_t  locWave[32];
 
     fxEngine.init();
 
     uint32_t silenceBlocks = 0;
+    uint8_t  vizDiv        = 0;
     float    vuDecay       = 0.0f;
 
-    memset(txBuf, 0, sizeof(txBuf));
+    memset(gAudioTxBuf, 0, sizeof(gAudioTxBuf));
     for (int p = 0; p < 4; p++) {
         size_t w0 = 0;
-        i2s_write(I2S_NUM_0, txBuf, sizeof(txBuf), &w0, pdMS_TO_TICKS(50));
+        i2s_write(I2S_NUM_0, gAudioTxBuf, sizeof(gAudioTxBuf), &w0, pdMS_TO_TICKS(50));
     }
 
     while (true) {
         size_t bytesRead = 0;
-        esp_err_t err = i2s_read(I2S_NUM_0, rxBuf, sizeof(rxBuf), &bytesRead, portMAX_DELAY);
-        if (err != ESP_OK || bytesRead == 0) continue;
+        esp_err_t err = i2s_read(I2S_NUM_0, gAudioRxBuf, sizeof(gAudioRxBuf), &bytesRead, pdMS_TO_TICKS(100));
+        if (err != ESP_OK || bytesRead == 0) {
+            i2s_zero_dma_buffer(I2S_NUM_0);
+            gI2sOk = 0;
+            vTaskDelay(1);
+            continue;
+        }
+        if (bytesRead < sizeof(gAudioRxBuf)) {
+            memset(((uint8_t*)gAudioRxBuf) + bytesRead, 0, sizeof(gAudioRxBuf) - bytesRead);
+        }
 
         FxControl c;
         taskENTER_CRITICAL(&fxMux);
@@ -176,49 +204,52 @@ void audioTaskEsp2(void*) {
         int16_t rxPeak  = 0;
         float   outPeak = 0.0f;
 
-        for (int i = 0; i < 128; i++) {
-            int16_t sL = rxBuf[i * 2];
-            int16_t sR = rxBuf[i * 2 + 1];
+        for (int i = 0; i < 256; i++) {
+            int16_t sL = gAudioRxBuf[i * 2];
+            int16_t sR = gAudioRxBuf[i * 2 + 1];
 
             int16_t aL = (sL < 0) ? -sL : sL;
             int16_t aR = (sR < 0) ? -sR : sR;
             if (aL > rxPeak) rxPeak = aL;
             if (aR > rxPeak) rxPeak = aR;
 
-            float inL  = (float)sL / 32768.0f;
-            float inR  = (float)sR / 32768.0f;
+            float inL  = (float)sL * (1.0f / 32768.0f);
+            float inR  = (float)sR * (1.0f / 32768.0f);
             float outF = fxEngine.process(inL, inR, c);
 
             float absOut = fabsf(outF);
             if (absOut > outPeak) outPeak = absOut;
 
             int16_t out16 = (int16_t)(clampf(outF, -0.96f, 0.96f) * 31500.0f);
-            txBuf[i * 2]     = out16;
-            txBuf[i * 2 + 1] = out16;
+            gAudioTxBuf[i * 2]     = out16;
+            gAudioTxBuf[i * 2 + 1] = out16;
         }
 
-        bool stopFrozen = (c.btnMask & MASK_BTN_STOP) != 0;
-        fxEngine.snapshotVisualizer(locSpec, locWave, stopFrozen);
-        taskENTER_CRITICAL(&fxMux);
-        memcpy(gSpecShared, locSpec, 16);
-        memcpy(gWaveShared, locWave, 32);
-        taskEXIT_CRITICAL(&fxMux);
+        // Обновляем спектр и осциллограф ~43 раза/сек вместо 344 раз/сек (экономия CPU в 8 раз!)
+        if ((++vizDiv & 3) == 0) {
+            bool stopFrozen = ((c.btnMask & MASK_BTN_STOP) != 0) && !c.fxoff;
+            fxEngine.snapshotVisualizer(locSpec, locWave, stopFrozen);
+            taskENTER_CRITICAL(&fxMux);
+            memcpy(gSpecShared, locSpec, 16);
+            memcpy(gWaveShared, locWave, 32);
+            taskEXIT_CRITICAL(&fxMux);
+        }
 
         if (rxPeak >= 2) {
             silenceBlocks = 0;
             gI2sOk = 1;
-        } else if (silenceBlocks < 520) {
+        } else if (silenceBlocks < 260) {
             silenceBlocks++;
-            if (silenceBlocks >= 520) gI2sOk = 0;
+            if (silenceBlocks >= 260) gI2sOk = 0;
         }
 
         if (outPeak > vuDecay) vuDecay = outPeak;
-        else vuDecay *= 0.92f;
+        else vuDecay *= 0.85f;
         int vuPct = (int)(vuDecay * 145.0f);
         gVuPeak = (uint8_t)((vuPct > 100) ? 100 : vuPct);
 
         size_t written = 0;
-        i2s_write(I2S_NUM_0, txBuf, sizeof(txBuf), &written, portMAX_DELAY);
+        i2s_write(I2S_NUM_0, gAudioTxBuf, sizeof(gAudioTxBuf), &written, pdMS_TO_TICKS(100));
     }
 }
 
@@ -230,8 +261,8 @@ void setupI2SMasterFullDuplex() {
     cfg.channel_format = I2S_CHANNEL_FMT_RIGHT_LEFT;
     cfg.communication_format = I2S_COMM_FORMAT_STAND_I2S;
     cfg.intr_alloc_flags = ESP_INTR_FLAG_LEVEL1;
-    cfg.dma_buf_count = 8;
-    cfg.dma_buf_len = 128;
+    cfg.dma_buf_count = 6;
+    cfg.dma_buf_len = 256;
     cfg.use_apll = false;
     cfg.tx_desc_auto_clear = true;
 
@@ -309,11 +340,19 @@ void sendToEsp1() {
 }
 
 void setup() {
-    delay(100);
+    esp_reset_reason_t rr = esp_reset_reason();
+    if (rr == ESP_RST_POWERON || gRtcHealMagic != RTC_HEAL_MAGIC) {
+        gRtcHealMagic = RTC_HEAL_MAGIC;
+        gRtcHealCount = 0;
+    }
+
+    delay(700);
+    gBootMs = millis();
+
     initDspTables();
     Serial.begin(115200);
-    Serial.printf("[ESP2] Boot V2.1 PRO | VOX: %u | Heap: %u KB\n",
-                  NUM_VOX_SAMPLES, ESP.getFreeHeap() / 1024);
+    Serial.printf("[ESP2] Boot V3.1 | rst=%d heal=%u | VOX: %u | Heap: %u KB\n",
+                  (int)rr, gRtcHealCount, NUM_VOX_SAMPLES, ESP.getFreeHeap() / 1024);
 
     loadFxPrefs();
 
@@ -342,7 +381,11 @@ void setup() {
     esp_timer_create(&tArgs, &encTimer);
     esp_timer_start_periodic(encTimer, 1000);
 
+    pinMode(UART_RX_PIN, INPUT_PULLUP);
     Serial1.begin(UART_BRIDGE_BAUD, SERIAL_8N1, UART_RX_PIN, UART_TX_PIN);
+    while (Serial1.available()) Serial1.read();
+    rxParser.reset();
+
     publishFxCtrl();
     setupI2SMasterFullDuplex();
     Serial.println("[ESP2] Ready");
@@ -355,17 +398,32 @@ void loop() {
     static uint8_t prevBtns = 0, prevFxOff = 255, prevSpace = 255, lastResetSeq = 0;
     static uint32_t lastPotMs = 0, lastTxMs = 0;
 
+    static bool     e1EverSeen        = false;
+    static bool     e1Online          = false;
+    static bool     bootUartHealed    = false;
+    static uint32_t lastE1Ms          = 0;
+    static uint32_t lastUartRecoverMs = 0;
+
     bool fxDirty = false;
     bool txDirty = false;
+    uint32_t now = millis();
 
     while (Serial1.available()) {
         Msg1To2 pkt;
         if (rxParser.feed((uint8_t)Serial1.read(), pkt)) {
-            e1 = pkt;
+            e1            = pkt;
+            e1EverSeen    = true;
+            e1Online      = true;
+            lastE1Ms      = now;
+            gRtcHealCount = 0;
+
             fxCtrl.bpm      = (float)e1.bpm_x10 * 0.1f;
             fxCtrl.drv      = e1.drv;
             fxCtrl.kickSeq  = e1.kick_seq;
             fxCtrl.rootNote = e1.root_note;
+            fxCtrl.voxGain  = (e1.vox_gain >= 40 && e1.vox_gain <= 220)
+                                  ? ((float)e1.vox_gain * 0.01f)
+                                  : 1.0f;
             fxDirty = true;
 
             if (!resetSyncInit) {
@@ -381,6 +439,31 @@ void loop() {
                 saveFxPrefs();
                 txDirty = true;
             }
+        }
+    }
+
+    if (!e1EverSeen) {
+        uint32_t up = now - gBootMs;
+        if (!bootUartHealed && up >= 2500) {
+            bootUartHealed = true;
+            Serial.println("[ESP2] Cold-boot UART1 reinit");
+            openUartBridge();
+            txDirty = true;
+        } else if (up >= 4000 && gRtcHealCount == 0) {
+            gRtcHealCount = 1;
+            Serial.println("[ESP2] Auto-Heal: no ESP1 packet in 4s -> single restart");
+            Serial.flush();
+            delay(30);
+            ESP.restart();
+        }
+    } else {
+        if (e1Online && (now - lastE1Ms > 2500)) {
+            e1Online = false;
+            rxParser.reset();
+        }
+        if (!e1Online && (now - lastUartRecoverMs >= 3000)) {
+            lastUartRecoverMs = now;
+            openUartBridge();
         }
     }
 
@@ -457,9 +540,8 @@ void loop() {
         txDirty = true;
     }
 
-    // Опрос 4 потенциометров с умным гистерезисом (0 фантомных +-1% попапов!)
-    if (millis() - lastPotMs >= 15) {
-        lastPotMs = millis();
+    if (now - lastPotMs >= 15) {
+        lastPotMs = now;
         if (!potsInit) {
             emaL = readPotRawAvg(POT_LOW_PIN,  16);
             emaM = readPotRawAvg(POT_MID_PIN,  16);
@@ -481,11 +563,9 @@ void loop() {
             uint8_t nH = readPotPct(POT_HIGH_PIN, emaH);
             uint8_t nV = readPotPct(POT_VOL_PIN,  emaV);
 
-            uint32_t now = millis();
             auto updatePot = [&](int idx, uint8_t& dst, float& ctrlDst, uint8_t val, uint8_t evId) {
                 int diff = abs((int)val - (int)dst);
                 bool active = (potActiveMs[idx] != 0) && ((now - potActiveMs[idx]) < 900);
-                // В покое требуется реальный поворот >= 3%, во время кручения — плавный шаг 1%
                 int thresh = active ? 1 : 3;
                 if (diff >= thresh) {
                     dst = val;
@@ -505,12 +585,12 @@ void loop() {
 
     if (fxDirty) publishFxCtrl();
 
-    if (nvsDirty && (millis() - nvsLastModMs >= 4500)) {
+    if (nvsDirty && (now - nvsLastModMs >= 4500)) {
         saveFxPrefs();
     }
 
-    if (txDirty || (millis() - lastTxMs >= 25)) {
-        lastTxMs = millis();
+    if (txDirty || (now - lastTxMs >= 25)) {
+        lastTxMs = now;
         sendToEsp1();
     }
     delay(1);

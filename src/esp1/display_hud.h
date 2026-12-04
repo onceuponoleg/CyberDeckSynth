@@ -34,7 +34,6 @@ public:
         if ((int32_t)(now - strobeNextMs_) < 0) return;
 
         if (strobeStage_ == 1) {
-            // Кадр 1: яркая белая вспышка рамок + всей шаговой линейки + верхнего бейджа
             drawStrobeFrames(COL_WHITE);
             for (uint8_t i = 0; i < 16; i++) {
                 tft_->fillRect(8 + i * 19, 152, 16, 14, COL_WHITE);
@@ -45,7 +44,6 @@ public:
             strobeStage_  = 2;
             strobeNextMs_ = now + 65;
         } else if (strobeStage_ == 2) {
-            // Кадр 2: неоновая заливка цветом текущего жанра
             drawStrobeFrames(strobeCol_);
             for (uint8_t i = 0; i < 16; i++) {
                 tft_->fillRect(8 + i * 19, 152, 16, 14, strobeCol_);
@@ -56,7 +54,6 @@ public:
             strobeStage_  = 3;
             strobeNextMs_ = now + 95;
         } else {
-            // Кадр 3: чистое восстановление исходных рамок, шагов и хедера
             tft_->drawRect(4, 26,  312, 124, COL_BG);
             tft_->drawRect(5, 27,  310, 122, COL_BG);
             tft_->drawRect(6, 28,  308, 120, COL_BORDER);
@@ -73,7 +70,7 @@ public:
             tft_->fillRect(196, 3, 44, 18, COL_PANEL);
 
             pStep_       = 255;
-            pBar_        = 255; // перерисовать ноту и такт в topBar
+            pBar_        = 255;
             if (!popupActive_) dashInit_ = false;
             strobeStage_ = 0;
         }
@@ -93,23 +90,22 @@ public:
             pGenre_ = c.genre; pMood_ = c.mood; pEng_ = c.eng;
             pBpm_   = c.bpm;   pNote_ = noteIdx; pBar_ = bar8;
 
-            static const char*    G_TXT[3] = {"TECH", "SYNT", "CYBR"};
-            static const uint16_t G_COL[3] = {COL_ORANGE, COL_MAGENTA, COL_CYAN};
-            static const char*    E_TXT[3] = {"SAW", "PLS", "FM "};
+            static const char*    G_TXT[3]  = {"TECH", "SYNT", "CYBR"};
+            static const uint16_t G_COL[3]  = {COL_ORANGE, COL_MAGENTA, COL_CYAN};
+            static const char*    E_TXT[3]  = {"SAW", "ACD", "PLK"};
             static const char*    NOTES[12] = {"C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#", "B "};
 
             tft_->fillRect(6, 3, 54, 18, G_COL[c.genre % 3]);
             tft_->drawText(9, 7, G_TXT[c.genre % 3], COL_BG, G_COL[c.genre % 3], 2);
 
             char me[10];
-            snprintf(me, sizeof(me), "%s %s", c.mood ? "BRT" : "DRK", E_TXT[c.eng % 3]);
+            snprintf(me, sizeof(me), "%s %s", c.mood ? "MYS" : "DRK", E_TXT[c.eng % 3]);
             tft_->drawText(66, 7, me, COL_WHITE, COL_PANEL, 2);
 
             char bpmStr[6];
             snprintf(bpmStr, sizeof(bpmStr), "%03d", c.bpm);
             tft_->drawText(156, 7, bpmStr, COL_YELLOW, COL_PANEL, 2);
 
-            // Такт 1..8 (8-й такт макро-сбивки подсвечивается оранжевым)
             char chStr[6];
             snprintf(chStr, sizeof(chStr), "%s%u", NOTES[noteIdx], (unsigned)(bar8 + 1));
             uint16_t chCol = (bar8 == 7) ? COL_ORANGE : ((bar8 >= 4) ? COL_YELLOW : COL_CYAN);
@@ -283,12 +279,26 @@ public:
             }
         }
 
-        uint8_t spFx = (uint8_t)((e2.space_mode & 3) | ((e2.fxoff ? 1 : 0) << 2));
+        // Строка статусов: стиль ARP (A:MEL/POL/TRM) + FLAVOR (STD/ETH/BRN) + FX/DRY
+        uint8_t spFx = (uint8_t)((c.arpStyle & 3) |
+                                 ((c.flavor & 3) << 2) |
+                                 ((e2.fxoff ? 1 : 0) << 4) |
+                                 ((c.arpHold ? 1 : 0) << 5));
         if (spFx != dSpFx_) {
             dSpFx_ = spFx;
-            static const char* SP_TXT[3] = {"SP:BRT", "SP:DRK", "SP:DUB"};
-            tft_->fillRect(168, 98, 76, 18, COL_PANEL);
-            tft_->drawText(172, 102, SP_TXT[e2.space_mode % 3], COL_YELLOW, COL_PANEL, 2);
+
+            static const char* AR_TXT[3] = {"A:MEL", "A:POL", "A:TRM"};
+            uint16_t arBg = c.arpHold ? COL_MAGENTA : COL_PANEL;
+            uint16_t arFg = c.arpHold ? COL_WHITE   : COL_YELLOW;
+            tft_->fillRect(168, 98, 37, 18, arBg);
+            tft_->drawText(172, 105, AR_TXT[c.arpStyle % 3], arFg, arBg, 1);
+
+            static const char* FL_TXT[3] = {"STD", "ETH", "BRN"};
+            uint8_t fl = c.flavor % 3;
+            uint16_t flBg = (fl == 0) ? COL_PANEL : ((fl == 1) ? COL_CYAN : COL_ORANGE);
+            uint16_t flFg = (fl == 0) ? COL_GRAY  : COL_BG;
+            tft_->fillRect(208, 98, 36, 18, flBg);
+            tft_->drawText(217, 105, FL_TXT[fl], flFg, flBg, 1);
 
             uint16_t fxBg = e2.fxoff ? COL_ORANGE : COL_GREEN;
             tft_->fillRect(248, 98, 58, 18, fxBg);
@@ -405,10 +415,10 @@ private:
     }
 
     void drawVizHeader(const char* title, const ControlSnapshot& c, uint8_t drv, const Msg2To1& e2) {
-        bool stut  = (e2.btn_mask & MASK_BTN_STUT) != 0;
-        bool stop  = (e2.btn_mask & MASK_BTN_STOP) != 0;
+        bool stut  = ((e2.btn_mask & MASK_BTN_STUT) != 0) && !e2.fxoff;
+        bool stop  = ((e2.btn_mask & MASK_BTN_STOP) != 0) && !e2.fxoff;
         bool drone = (c.dkill != 0 && c.shim >= 25);
-        uint8_t stCode = stut ? 1 : (stop ? 2 : (drone ? 3 : (drv ? 4 : 0)));
+        uint8_t stCode = stut ? 1 : (stop ? 2 : (drone ? 3 : (drv && !e2.fxoff ? 4 : 0)));
 
         if (!dashInit_) {
             tft_->fillRect(8, 30, 304, 116, COL_BG);
@@ -441,8 +451,8 @@ private:
     void renderSpectrum(const ControlSnapshot& c, uint8_t drv, const Msg2To1& e2) {
         drawVizHeader("VIZ 2/3 : SPECTRUM 16", c, drv, e2);
 
-        bool stut = (e2.btn_mask & MASK_BTN_STUT) != 0;
-        bool stop = (e2.btn_mask & MASK_BTN_STOP) != 0;
+        bool stut = ((e2.btn_mask & MASK_BTN_STUT) != 0) && !e2.fxoff;
+        bool stop = ((e2.btn_mask & MASK_BTN_STOP) != 0) && !e2.fxoff;
 
         uint8_t barH[16];
         for (int b = 0; b < 16; b++) {
@@ -520,8 +530,8 @@ private:
     void renderScope(const ControlSnapshot& c, uint8_t drv, const Msg2To1& e2) {
         drawVizHeader("VIZ 3/3 : CYBER SCOPE", c, drv, e2);
 
-        bool stut = (e2.btn_mask & MASK_BTN_STUT) != 0;
-        bool stop = (e2.btn_mask & MASK_BTN_STOP) != 0;
+        bool stut = ((e2.btn_mask & MASK_BTN_STUT) != 0) && !e2.fxoff;
+        bool stop = ((e2.btn_mask & MASK_BTN_STOP) != 0) && !e2.fxoff;
 
         int16_t waveY[VIZ_W];
         for (int x = 0; x < VIZ_W; x++) {
@@ -538,7 +548,7 @@ private:
             waveY[x] = (int16_t)y;
         }
 
-        uint16_t glowCol = stop ? COL_YELLOW : (drv ? COL_MAGENTA :
+        uint16_t glowCol = stop ? COL_YELLOW : ((drv && !e2.fxoff) ? COL_MAGENTA :
                            ((c.genre == 0) ? COL_ORANGE : ((c.genre == 1) ? COL_MAGENTA : COL_CYAN)));
         uint16_t coreCol = stop ? COL_ORANGE : COL_WHITE;
 
@@ -609,9 +619,9 @@ private:
         tft_->drawRect(18, 42, 284, 152, COL_CYAN);
         tft_->drawRect(22, 46, 276, 144, COL_BORDER);
 
-        tft_->drawText(70,  70,  "CYBER-DECK",          COL_CYAN,    COL_BG, 3);
-        tft_->drawText(112, 102, "V2.2 PRO",            COL_MAGENTA, COL_BG, 2);
-        tft_->drawText(76,  124, "SUB + MACRO + STROBE", COL_GRAY,   COL_BG, 1);
+        tft_->drawText(70,  70,  "CYBER-DECK",            COL_CYAN,    COL_BG, 3);
+        tft_->drawText(100, 102, "V3.4 MIXER",            COL_MAGENTA, COL_BG, 2);
+        tft_->drawText(97,  124, "SAW + ACD + PLK + MIX", COL_GRAY,    COL_BG, 1);
 
         tft_->drawRect(58, 146, 204, 14, COL_BORDER);
         for (uint8_t i = 0; i <= 20; i++) {

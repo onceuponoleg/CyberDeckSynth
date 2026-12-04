@@ -66,17 +66,18 @@ struct __attribute__((packed)) Msg1To2 {
     uint16_t bpm_x10;    // 600..1800
     uint8_t  step;       // 0..15
     uint8_t  genre;      // 0=TECH, 1=SYNT, 2=CYBR
-    uint8_t  mood;       // 0=DARK, 1=BRIGHT
+    uint8_t  mood;       // 0=DRK, 1=MYS
     uint8_t  drv;        // 0=CLEAN, 1=DRIVE
     uint8_t  dkill;      // 0=ON, 1=MUTED
     uint8_t  kick_seq;   // инкремент на каждом ударе бочки
     uint8_t  root_note;  // MIDI note
     uint8_t  scale_id;   // индекс лада
     uint8_t  reset_seq;  // инкремент при общем сбросе пресета (SEED+MUT)
+    uint8_t  vox_gain;   // громкость VOX 40..160% (управляется TAP + VOX)
     uint8_t  crc;
 };
 
-// Пакет ESP #2 -> ESP #1 (включает 16 полос спектра + 32 точки волны + тег VOX)
+// Пакет ESP #2 -> ESP #1
 struct __attribute__((packed)) Msg2To1 {
     uint8_t magic0;      // 0x55
     uint8_t magic1;      // 0xAA
@@ -90,8 +91,8 @@ struct __attribute__((packed)) Msg2To1 {
     uint8_t eq_high;     // 0..100
     uint8_t volume;      // 0..100
     uint8_t btn_mask;    // MASK_BTN_*
-    uint8_t space_mode;  // 0=BRT, 1=DRK, 2=DUB
-    uint8_t fxoff;       // 0=FX ON, 1=FX KILL
+    uint8_t space_mode;  // 0..2 (ARP MODE / TAP+FLAVOR)
+    uint8_t fxoff;       // 0=FX ON, 1=SMOOTH 2.5S FX KILL
     uint8_t i2s_ok;      // 1 если с ESP #1 идет аудиопоток
     uint8_t vu_peak;     // 0..100
     uint8_t ev_id;       // Esp2EventId
@@ -130,6 +131,11 @@ public:
         }
         return false;
     }
+
+    void reset() {
+        pos_ = 0;
+    }
+
 private:
     uint8_t buf_[sizeof(T)];
     size_t  pos_ = 0;

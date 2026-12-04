@@ -41,7 +41,8 @@ struct StepTriggers {
     float chordMidi[3]  = {57.0f, 60.0f, 64.0f};
     float chordVel      = 0.55f;
 
-    // Auto-Drop, Кинематографичный Дрон и 8-тактовое «Авто-дыхание»
+    uint8_t rootMidi       = 45;
+    int8_t  chordSemi      = 0;
     bool    dropImpact     = false;
     bool    droneActive    = false;
     uint8_t droneRootMidi  = 45;
@@ -62,13 +63,23 @@ struct ControlSnapshot {
     int16_t growl      = 25;
     int16_t timb       = 50;
     int16_t shim       = 24;
-    int16_t drumGain   = 135; // 20..200%, управляется TAP + BEAT
+
+    // Независимый микшер всех дорожек (0..200%, управляется через TAP + энкодер)
+    int16_t drumGain   = 135; // TAP + BEAT
+    int16_t bassGain   = 100; // TAP + GROWL
+    int16_t leadGain   = 100; // TAP + CUT
+    int16_t chordGain  = 100; // TAP + TENS
+    int16_t respGain   = 100; // TAP + DENS
+    int16_t droneGain  = 100; // TAP + DEJA
+
     int8_t  oct        = 0;
-    uint8_t genre      = 1;
-    uint8_t mood       = 0;
-    uint8_t eng        = 0;
+    uint8_t genre      = 1;   // 0=TECH, 1=SYNT, 2=CYBR
+    uint8_t mood       = 0;   // 0=DRK, 1=MYS
+    uint8_t eng        = 0;   // 0=SAW, 1=ACD (Acid/Hard-Sync), 2=PLK (Melodic Pluck)
     uint8_t dkill      = 0;
-    uint8_t dropArmSeq = 0;   // Инкремент при отпускании FILL / RISE / STOP / STUT / Дрона
+    uint8_t dropArmSeq = 0;
+    uint8_t arpStyle   = 0;   // Тумблер SPACE: 0=MEL, 1=POL, 2=TRM
+    uint8_t flavor     = 0;   // TAP + SPACE:   0=STD, 1=ETH, 2=BRN
     bool    arpHold    = false;
     bool    soloHold   = false;
     bool    fillHold   = false;
@@ -241,21 +252,26 @@ public:
         uint8_t st = step_;
         bool isAutoDrone = (c.dkill != 0 && c.shim >= 25);
 
+        if (c.arpHold && !wasArp_) {
+            arpIdx_ = 0;
+        }
+        wasArp_ = c.arpHold;
+
         // 0. УМНЫЙ КВАНТОВАННЫЙ AUTO-DROP ПО ОТПУСКАНИЮ
-        // Срабатывает ровно на 1-й доле такта (или мгновенно, если отпустили на шагах 0..2)
         if (dropArmed_ && (st == 0 || st <= 2)) {
             dropArmed_     = false;
             st             = 0;
             step_          = 0;
-            macroBar_      = 0; // Сброс 8-тактового квадрата в тонику (такт 1/8)
+            macroBar_      = 0;
             pendingCrash_  = false;
             out.dropImpact = true;
             out.crash      = true;
         }
 
         uint8_t bar4 = macroBar_ & 3;
+        out.rootMidi = rootMidi_;
 
-        // 0.5 ЖИВОЙ 8-ТАКТОВЫЙ «АВТО-ДЫХАНИЕ» АРАНЖИРОВЩИК (MACRO EVOLUTION)
+        // 0.5 ЖИВОЙ 8-ТАКТОВЫЙ «АВТО-ДЫХАНИЕ» АРАНЖИРОВЩИК
         static const float BAR_CUT[8]    = {-0.05f, 0.00f, 0.06f, 0.12f, 0.18f, 0.22f, 0.25f, 0.30f};
         static const float BAR_ENERGY[8] = { 0.52f, 0.60f, 0.72f, 0.80f, 0.94f, 1.00f, 0.90f, 0.96f};
         float stepFrac = (float)st / 16.0f;
@@ -264,30 +280,67 @@ public:
         out.macroEnergy = BAR_ENERGY[macroBar_];
         out.macroCutMod = BAR_CUT[macroBar_] + ((macroBar_ >= 6) ? (stepFrac * 0.11f) : 0.0f);
 
-        uint8_t scaleIdx = (uint8_t)((c.genre % 3) * 2 + (c.mood ? 1 : 0));
-        static const int8_t SCALES[6][8] = {
-            {0, 1, 3, 5, 7, 8, 10, 12},
-            {0, 2, 3, 5, 7, 9, 10, 12},
-            {0, 2, 3, 5, 7, 8, 10, 12},
-            {0, 2, 4, 7, 9, 11, 12, 14},
-            {0, 2, 3, 7, 8, 12, 14, 15},
-            {0, 2, 4, 6, 7, 9, 11, 12}
+        static const int8_t SCALES[9][8] = {
+            {0, 1, 3, 5, 7, 8, 10, 12},   // 0: TECH DRK — Фригийский
+            {0, 1, 4, 5, 7, 8, 10, 12},   // 1: TECH MYS — Фригийский доминант (Хиджаз)
+            {0, 2, 3, 5, 7, 8, 10, 12},   // 2: SYNT DRK — Натуральный минор
+            {0, 2, 3, 5, 7, 9, 10, 12},   // 3: SYNT MYS — Дорийский минор (Blade Runner)
+            {0, 2, 3, 7, 8, 12, 14, 15},  // 4: CYBR DRK — Японский Хираёси
+            {0, 2, 3, 5, 7, 8, 11, 12},   // 5: CYBR MYS — Гармонический минор (Darksynth)
+            {0, 2, 3, 5, 7, 10, 12, 14},  // 6: ETH PENT — Этно-пентатоника
+            {0, 2, 3, 5, 7, 8, 10, 12},   // 7: ETH MIN  — Минорный этно-лад
+            {0, 2, 3, 5, 7, 9, 10, 12}    // 8: ETH DOR  — Степной дорийский
         };
-        static const int8_t CHORD_TRIADS[6][3] = {
-            {0, 3, 7}, {0, 3, 7}, {0, 3, 7},
-            {0, 4, 7}, {0, 3, 7}, {0, 4, 7}
+        static const int8_t CHORD_TRIADS[9][3] = {
+            {0, 3, 7},  // 0: TECH DRK
+            {0, 5, 7},  // 1: TECH MYS (sus4)
+            {0, 3, 7},  // 2: SYNT DRK
+            {0, 3, 7},  // 3: SYNT MYS
+            {0, 3, 7},  // 4: CYBR DRK
+            {0, 3, 7},  // 5: CYBR MYS
+            {0, 7, 12}, // 6: ETH/BRN открытая квинта + октава
+            {0, 5, 7},  // 7: ETH MIN sus4
+            {0, 5, 7}   // 8: ETH DOR sus4
         };
         static const int8_t PROGS_DARK[4][4] = {
             {0, -4, -2, -5}, {0, -2, -4, -5},
             {0,  3, -2, -4}, {0,  0, -4, -2}
         };
-        static const int8_t PROGS_BRIGHT[4][4] = {
-            {0, -3, -7, -5}, {0,  5,  2,  7},
-            {0,  5, -3,  7}, {0,  2,  5,  7}
+        static const int8_t PROGS_MYSTIC[4][4] = {
+            {0,  1,  0, -2},
+            {0,  5,  3, -2},
+            {0,  0,  1, -4},
+            {0, -2,  5,  0}
+        };
+        static const int8_t PROGS_ETH[4][4] = {
+            {0,  0, -2,  0},
+            {0,  5, -2,  0},
+            {0, -2,  3,  0},
+            {0,  0,  5, -2}
         };
 
+        // Этно-матрица FLAVOR (TAP + SPACE): 0=STD, 1=ETH, 2=BRN
+        uint8_t flavor = c.flavor % 3;
+        bool bourdonLock = (flavor == 2);
+
+        uint8_t scaleIdx;
+        if (flavor == 1 || flavor == 2) {
+            scaleIdx = (c.genre == 0) ? (c.mood ? 1 : 6) : (c.mood ? 8 : 7);
+        } else {
+            scaleIdx = (uint8_t)((c.genre % 3) * 2 + (c.mood ? 1 : 0));
+        }
+
         uint8_t effBar = (c.tens < 20) ? 0 : ((c.tens < 45) ? (bar4 & 1) : bar4);
-        int8_t chordSemi = c.mood ? PROGS_BRIGHT[progIdx_][effBar] : PROGS_DARK[progIdx_][effBar];
+        int8_t chordSemi = 0;
+        if (bourdonLock) {
+            chordSemi = 0;
+        } else if (flavor == 1) {
+            chordSemi = PROGS_ETH[progIdx_][effBar];
+        } else {
+            chordSemi = c.mood ? PROGS_MYSTIC[progIdx_][effBar] : PROGS_DARK[progIdx_][effBar];
+        }
+
+        out.chordSemi  = chordSemi;
         lastChordSemi_ = chordSemi;
         lastScaleId_   = scaleIdx;
 
@@ -305,7 +358,7 @@ public:
         wasFill_ = c.fillHold;
 
         // ====================================================================
-        // 1. МУЗЫКАЛЬНЫЙ ГЕНЕРАТОР УДАРНЫХ (9 УРОВНЕЙ BEAT + 4 FILL + 8-Й ТАКТ)
+        // 1. МУЗЫКАЛЬНЫЙ ГЕНЕРАТОР УДАРНЫХ
         // ====================================================================
         if (!c.dkill && c.beat > 0) {
             uint8_t beat = (uint8_t)c.beat;
@@ -521,13 +574,12 @@ public:
                     }
                 }
 
-                // 8-тактовая кульминация: такты 5–6 слегка оживляют хэты, 8-й такт (12..15) делает сбивку
                 if ((macroBar_ == 4 || macroBar_ == 5) && !out.hatOpen && (st & 1) && beat >= 36) {
                     out.hatClosed = true;
                     out.hatVel    = fmaxf(out.hatVel, 0.56f);
                 }
                 if (autoMacroFill) {
-                    if (st == 14 || st == 15) out.kick = false; // Микро-пауза перед дропом нового цикла
+                    if (st == 14 || st == 15) out.kick = false;
                     if (st == 12 || st == 14 || st == 15) {
                         out.snare    = true;
                         out.snareVel = (st == 15) ? 0.96f : (0.68f + (st - 12) * 0.08f);
@@ -547,7 +599,6 @@ public:
                 }
             }
 
-            // При срабатывании Auto-Drop гарантируем мощную первую бочку!
             if (out.dropImpact) {
                 out.kick    = true;
                 out.kickVel = 1.0f;
@@ -556,27 +607,13 @@ public:
 
         if (!c.soloHold) {
             if (isAutoDrone) {
-                // ====================================================================
-                // КИНЕМАТОГРАФИЧНЫЙ ДРОН: полностью отвязан от 16-шагового ритма!
-                // Все слои дрона живут в CinematicDrone (sound_engine.h), а ARP при
-                // зажатии позволяет наигрывать кристальные арпеджио поверх пэда.
-                // ====================================================================
                 out.droneActive    = true;
                 out.droneRootMidi  = rootMidi_;
                 out.droneChordSemi = chordSemi;
                 out.droneScaleId   = scaleIdx;
 
                 if (c.arpHold) {
-                    static const uint8_t ARP_SEQ[8] = {0, 2, 4, 5, 7, 5, 4, 2};
-                    uint8_t deg = ARP_SEQ[arpIdx_ & 7];
-                    arpIdx_++;
-                    int note = (int)rootMidi_ + 12 + (int)chordSemi + SCALES[scaleIdx][deg] + c.oct * 12;
-                    note = constrain(note, 52, 84);
-                    out.leadTrig  = true;
-                    out.leadHold  = false;
-                    out.leadSlide = false;
-                    out.leadMidi  = (float)note;
-                    out.leadVel   = (st % 4 == 0) ? 0.88f : 0.70f;
+                    generateArpStep(c, st, bar4, scaleIdx, chordSemi, SCALES, true, out);
                 }
             } else {
                 // ---------------- 2. БАСОВАЯ ПАРТИЯ ----------------
@@ -601,6 +638,10 @@ public:
                     else if (st == 15) bOff = SCALES[scaleIdx][4];
                     out.bassAcc = (st == 3 || st == 6 || st == 10 || st == 14);
                 }
+
+                if (flavor == 2) {
+                    bOff = (c.tens > 65 && st == 14) ? 12 : 0;
+                }
                 if (out.dropImpact) bHit = true;
 
                 if (bHit) {
@@ -624,29 +665,23 @@ public:
                     int cRoot = (int)rootMidi_ + (int)chordSemi;
                     while (cRoot < 48) cRoot += 12;
                     while (cRoot > 59) cRoot -= 12;
-                    int8_t iv1 = CHORD_TRIADS[scaleIdx][1];
-                    int8_t iv2 = CHORD_TRIADS[scaleIdx][2];
-                    if (c.tens > 70 && st != 0) iv2 = (c.mood ? 11 : 10);
+                    int8_t iv1 = (flavor == 2) ? 7  : CHORD_TRIADS[scaleIdx][1];
+                    int8_t iv2 = (flavor == 2) ? 12 : CHORD_TRIADS[scaleIdx][2];
+                    if (flavor == 0 && c.tens > 70 && st != 0) {
+                        iv2 = (scaleIdx == 5) ? 11 : 10;
+                    }
                     out.chordMidi[0] = (float)cRoot;
                     out.chordMidi[1] = (float)(cRoot + iv1);
                     out.chordMidi[2] = (float)(cRoot + iv2);
                     out.chordTrig = true;
                     float macroChordBoost = 0.80f + 0.28f * out.macroEnergy;
-                    out.chordVel  = clampf((0.38f + c.tens * 0.0046f) * macroChordBoost, 0.35f, 0.90f);
+                    float flAtt = (flavor == 2) ? 0.76f : 1.0f;
+                    out.chordVel = clampf((0.38f + c.tens * 0.0046f) * macroChordBoost * flAtt, 0.25f, 0.90f);
                 }
 
-                // ---------------- 4. МЕЛОДИЯ ----------------
+                // ---------------- 4. МЕЛОДИЯ / АДАПТИВНЫЙ АРПЕДЖИАТОР ----------------
                 if (c.arpHold) {
-                    static const uint8_t ARP_SEQ[8] = {0, 2, 4, 5, 7, 5, 4, 2};
-                    uint8_t deg = ARP_SEQ[arpIdx_ & 7];
-                    arpIdx_++;
-                    int note = (int)rootMidi_ + 12 + (int)chordSemi + SCALES[scaleIdx][deg] + c.oct * 12;
-                    note = constrain(note, 48, 82);
-                    out.leadTrig  = true;
-                    out.leadHold  = false;
-                    out.leadSlide = false;
-                    out.leadMidi  = (float)note;
-                    out.leadVel   = (st % 4 == 0) ? 1.0f : 0.84f;
+                    generateArpStep(c, st, bar4, scaleIdx, chordSemi, SCALES, false, out);
                 } else if (c.dens > 2) {
                     uint8_t srcStep = st;
                     if (c.deja > 65) {
@@ -656,60 +691,78 @@ public:
 
                     uint32_t h = (uint32_t)(st * 73 + bar4 * 199 + varSalt_) * 2654435761u;
                     bool gateOn = baseGate_[srcStep];
+                    bool addedByDens = false;
 
                     if (c.dens < 45 && gateOn && !baseAcc_[srcStep]) {
                         if (((h >> 22) % 45) >= (uint32_t)c.dens) gateOn = false;
-                    } else if (c.dens > 78 && !gateOn && dnaIdx_ >= 2) {
-                        if (((h >> 20) % 100) < (uint32_t)((c.dens - 74) * 2)) gateOn = true;
+                    } else if (c.dens > 62 && !gateOn) {
+                        uint32_t addProb = (uint32_t)((c.dens - 60) * 2);
+                        if (((h >> 20) % 100) < addProb) {
+                            gateOn      = true;
+                            addedByDens = true;
+                        }
                     }
 
                     int deg  = baseDeg_[srcStep];
                     int mOct = baseOct_[srcStep];
+                    if (addedByDens) {
+                        deg = (deg + 1 + (int)((h >> 12) % 3)) & 7;
+                    }
 
-                    if (c.deja > 15 && c.deja <= 65 && (st % 4 != 0)) {
-                        uint8_t varProb = (uint8_t)((c.deja - 15) * 2);
+                    if (c.deja > 15 && c.deja <= 65 && st != 0) {
+                        uint8_t varProb = (uint8_t)constrain((c.deja - 15) * 2, 0, 95);
                         if (((h >> 24) % 100) < varProb) {
                             int8_t delta = ((h >> 16) & 1) ? 1 : -1;
-                            if (c.deja > 45 && ((h >> 17) & 1)) delta *= 2;
+                            if (c.deja > 42 && ((h >> 17) & 1)) delta *= 2;
                             deg = constrain(deg + delta, 0, 7);
+                            if (c.deja > 48 && ((h >> 19) & 3) == 0) mOct ^= 1;
                         }
+                    } else if (c.deja > 65 && (bar4 & 1) && st >= 10) {
+                        deg = constrain(deg + (((h >> 15) & 1) ? 1 : -1), 0, 7);
                     }
 
                     if (c.tens < 25) {
                         if (deg > 4) deg = 4;
                         mOct = 0;
-                    } else if (c.tens > 65) {
-                        if (bar4 >= 2 && (st % 4 == 2 || st == 14)) {
+                    } else if (c.tens > 58) {
+                        if (bar4 >= 2 && (st % 4 == 2 || st == 14 || st == 12)) {
                             deg = constrain(deg + 1, 0, 7);
-                            if (c.tens > 80 && bar4 == 3) mOct = 1;
+                            if (c.tens > 75 && bar4 == 3) mOct = 1;
                         }
                     }
 
                     if (gateOn) {
-                        int note = (int)rootMidi_ + 12 + (int)chordSemi + SCALES[scaleIdx][deg]
+                        int note = (int)rootMidi_ + 12 + (int)chordSemi + SCALES[scaleIdx][deg & 7]
                                    + mOct * 12 + (int)c.oct * 12;
                         note = constrain(note, 48, 82);
                         out.leadTrig  = true;
-                        out.leadHold  = baseHold_[srcStep];
-                        out.leadSlide = baseSlide_[srcStep] || (c.genre == 2 && (st % 4 == 2));
+                        out.leadHold  = addedByDens ? false : baseHold_[srcStep];
+                        out.leadSlide = baseSlide_[srcStep] ||
+                                        (c.genre == 2 && (st % 4 == 2)) ||
+                                        (c.eng == 1 && (st % 4 == 2) && c.tens > 35) ||
+                                        (c.deja > 50 && ((h >> 14) & 3) == 0);
                         out.leadMidi  = (float)note;
-                        float tVel = 0.74f + (c.tens * 0.0026f);
-                        out.leadVel   = clampf((baseAcc_[srcStep] ? 1.0f : 0.80f) * tVel, 0.58f, 1.0f);
-                    } else if (c.dens > 52 && (st % 2 == 1) && dnaIdx_ >= 2) {
-                        uint8_t respDeg = (uint8_t)((deg + 2) % 8);
-                        int rNote = (int)rootMidi_ + 12 + (int)chordSemi + SCALES[scaleIdx][respDeg]
-                                    + (int)c.oct * 12;
-                        rNote = constrain(rNote, 52, 84);
-                        out.respTrig = true;
-                        out.respMidi = (float)rNote;
-                        out.respVel  = clampf((float)(c.dens - 48) / 52.0f, 0.2f, 0.74f);
+                        float tVel  = 0.74f + (c.tens * 0.0026f);
+                        float baseV = addedByDens ? 0.74f : (baseAcc_[srcStep] ? 1.0f : 0.82f);
+                        out.leadVel   = clampf(baseV * tVel, 0.56f, 1.0f);
+                    } else if (c.dens > 42 && (st % 2 == 1)) {
+                        uint32_t respProb = (uint32_t)constrain((c.dens - 38) * 2, 15, 95);
+                        if (((h >> 18) % 100) < respProb) {
+                            uint8_t respDeg = (uint8_t)((deg + 2) & 7);
+                            int rNote = (int)rootMidi_ + 12 + (int)chordSemi + SCALES[scaleIdx][respDeg]
+                                        + (int)c.oct * 12;
+                            rNote = constrain(rNote, 52, 84);
+                            out.respTrig = true;
+                            out.respMidi = (float)rNote;
+                            out.respVel  = clampf((float)(c.dens - 38) / 62.0f, 0.25f, 0.76f);
+                        }
                     }
                 }
             }
         }
 
         step_ = (step_ + 1) & 15;
-        if (step_ == 0 && !c.arpHold) macroBar_ = (macroBar_ + 1) & 7;
+        if (step_ == 0) macroBar_ = (macroBar_ + 1) & 7;
         return out;
     }
 
@@ -722,6 +775,162 @@ public:
     const char* dnaName()     const { return dnaArchetypeName(dnaIdx_); }
 
 private:
+    void generateArpStep(const ControlSnapshot& c, uint8_t st, uint8_t bar4,
+                         uint8_t scaleIdx, int8_t chordSemi, const int8_t scales[9][8],
+                         bool isDrone, StepTriggers& out) {
+        uint8_t idx    = arpIdx_++;
+        uint8_t effIdx = idx;
+
+        if (c.deja > 65) {
+            uint8_t loopLen = (c.deja > 85) ? 6 : ((c.deja > 75) ? 8 : 12);
+            effIdx = idx % loopLen;
+        }
+
+        uint32_t h = (uint32_t)(effIdx * 97 + bar4 * 199 + varSalt_) * 2654435761u;
+
+        if (c.dens < 40 && (st & 3) != 0) {
+            if (((h >> 22) % 40) >= (uint32_t)c.dens) return;
+        }
+
+        uint8_t style = c.arpStyle % 3; // 0=MEL, 1=POL, 2=TRM
+        uint8_t dir   = dnaIdx_ & 3;
+        int   deg   = 0;
+        int   mOct  = 0;
+        bool  slide = false;
+        bool  hold  = false;
+        float vel   = ((st & 3) == 0) ? 0.96f : 0.80f;
+
+        if (style == 0) {
+            if (c.eng == 1) {
+                // ACD: кислотная 303-линия со слайдами и октавными акцентами
+                static const uint8_t ACD_P[8] = {0, 0, 4, 2, 7, 4, 5, 1};
+                uint8_t k = effIdx & 7;
+                if (dir == 1)      k = 7 - k;
+                else if (dir == 2) k = (k * 3) & 7;
+                deg   = ACD_P[k];
+                slide = (k == 2 || k == 4 || k == 7);
+                if ((k == 4 || (dir == 3 && k == 1)) && c.tens > 35) mOct = 1;
+                vel   = (k == 0 || k == 4 || k == 6) ? 1.0f : 0.76f;
+            } else if (c.eng == 2) {
+                // PLK: кристальный щипковый перебор с опорой на тонику
+                static const uint8_t PLK_A[16] = {0, 2, 0, 4, 0, 5, 0, 7, 0, 5, 0, 4, 0, 3, 0, 2};
+                static const uint8_t PLK_B[16] = {0, 4, 5, 0, 7, 5, 4, 0, 0, 3, 4, 0, 5, 4, 2, 0};
+                uint8_t k = effIdx & 15;
+                if (dir == 0)      deg = PLK_A[k];
+                else if (dir == 1) deg = PLK_A[15 - k];
+                else if (dir == 2) deg = PLK_B[k];
+                else               deg = PLK_A[(k + 6) & 15];
+                vel = (deg == 0) ? 0.70f : 0.96f;
+                if (deg == 7 && (k == 7 || c.tens > 50)) mOct = 1;
+            } else if (c.genre == 0) {
+                static const uint8_t ACID3[4][3] = {
+                    {0, 4, 7}, {0, 2, 4}, {4, 7, 2}, {7, 4, 0}
+                };
+                uint8_t m = effIdx % 3;
+                deg   = ACID3[dir][m];
+                slide = (m == 2);
+                if ((effIdx % 4) == 2 && c.tens > 30) mOct = 1;
+                vel   = (m == 0) ? 1.0f : 0.78f;
+            } else if (c.genre == 1) {
+                static const uint8_t SYNT_P[8] = {0, 2, 4, 5, 7, 5, 4, 1};
+                uint8_t k = effIdx & 7;
+                if (dir == 1)      k = 7 - k;
+                else if (dir == 2) k = (k + 3) & 7;
+                deg  = SYNT_P[k];
+                if (k == 4 || (dir == 3 && k == 7)) mOct = 1;
+                hold = (k == 0 || k == 4);
+                vel  = (k == 0 || k == 3 || k == 6) ? 0.96f : 0.78f;
+            } else {
+                static const uint8_t CYBR_P[8] = {0, 3, 4, 7, 2, 5, 4, 1};
+                uint8_t k = effIdx & 7;
+                if ((k == 3 || k == 6) && c.dens < 70 && ((dir & 1) == 0)) return;
+                deg   = CYBR_P[(k + dir * 2) & 7];
+                slide = (k == 2 || k == 5 || k == 7);
+                if (k == 3 && c.tens > 45) mOct = 1;
+                vel   = (k == 0 || k == 4) ? 0.98f : 0.80f;
+            }
+        } else if (style == 1) {
+            static const uint8_t POL3[4][3] = {
+                {0, 2, 4}, {0, 4, 7}, {0, 3, 5}, {5, 3, 0}
+            };
+            static const uint8_t POL5[5] = {0, 2, 4, 7, 5};
+            bool use5 = (dnaIdx_ >= 4) && (c.tens > 50);
+            if (use5) {
+                uint8_t m = effIdx % 5;
+                deg   = POL5[(dir & 1) ? (4 - m) : m];
+                slide = (m == 3);
+                vel   = (m == 0) ? 1.0f : 0.78f;
+            } else {
+                uint8_t row = (c.eng == 2 && dir == 0) ? 2 : dir;
+                uint8_t m   = effIdx % 3;
+                deg   = POL3[row][m];
+                slide = (m == 2);
+                vel   = (m == 0) ? 1.0f : 0.76f;
+            }
+            if ((effIdx % 4) == 3 && c.tens > 38) mOct = 1;
+        } else {
+            if (c.eng == 1) {
+                static const uint8_t TR_TOP[4] = {2, 4, 5, 7};
+                uint8_t phase  = (effIdx >> 1) & 3;
+                uint8_t anchor = (dir & 1) ? 0 : 1;
+                deg   = ((effIdx & 1) == 0) ? anchor : TR_TOP[(phase + dir) & 3];
+                slide = ((effIdx & 1) == 1);
+                if ((effIdx & 3) == 3 && c.tens > 45) mOct = 1;
+                vel   = ((effIdx & 1) == 0) ? 0.96f : 0.82f;
+            } else if (c.eng == 2) {
+                static const uint8_t TR_MEL[8] = {2, 4, 5, 7, 5, 4, 3, 2};
+                uint8_t m = TR_MEL[((effIdx >> 1) + dir) & 7];
+                if (dir >= 2) {
+                    deg = ((effIdx & 1) == 0) ? m : ((m < 7) ? (m + 1) : 5);
+                } else {
+                    deg = ((effIdx & 1) == 0) ? m : 0;
+                }
+                vel = ((effIdx & 1) == 0) ? 0.96f : 0.72f;
+            } else {
+                static const uint8_t TR_ROOT[4] = {0, 2, 4, 5};
+                uint8_t baseD = TR_ROOT[((effIdx >> 2) + dir) & 3];
+                if ((effIdx & 1) == 0) {
+                    deg  = baseD;
+                    mOct = 0;
+                    vel  = 0.94f;
+                } else {
+                    deg  = (dir & 1) ? ((baseD + 2) & 7) : baseD;
+                    mOct = (dir & 1) ? 0 : 1;
+                    vel  = 0.78f;
+                }
+            }
+        }
+
+        if (c.deja > 15 && c.deja <= 65 && st != 0) {
+            uint8_t prob = (uint8_t)((c.deja - 15) * 3 / 2);
+            if (((h >> 24) % 100) < prob) {
+                int8_t delta = ((h >> 16) & 1) ? 1 : -1;
+                deg = constrain(deg + delta, 0, 7);
+            }
+        }
+
+        int minMidi = isDrone ? 52 : 48;
+        int maxMidi = isDrone ? 84 : 82;
+        int note = (int)rootMidi_ + 12 + (int)chordSemi + scales[scaleIdx][deg & 7]
+                   + mOct * 12 + (int)c.oct * 12;
+        note = constrain(note, minMidi, maxMidi);
+
+        out.leadTrig  = true;
+        out.leadHold  = hold;
+        out.leadSlide = slide;
+        out.leadMidi  = (float)note;
+        out.leadVel   = isDrone ? (vel * 0.88f) : vel;
+
+        if (!isDrone && c.dens > 68 && (st & 3) == 2) {
+            uint8_t rDeg = (uint8_t)((deg + 2) & 7);
+            int rNote = (int)rootMidi_ + 12 + (int)chordSemi + scales[scaleIdx][rDeg]
+                        + (int)c.oct * 12;
+            out.respTrig = true;
+            out.respMidi = (float)constrain(rNote, 52, 84);
+            out.respVel  = 0.56f;
+        }
+    }
+
     uint32_t nextRand() {
         rng_ = rng_ * 1664525u + 1013904223u;
         return rng_ >> 8;
@@ -732,7 +941,7 @@ private:
     uint8_t  rootMidi_ = 45, progIdx_ = 0, drumVar_ = 0, fillStyle_ = 0, dnaIdx_ = 0;
     int8_t   lastChordSemi_ = 0;
     uint8_t  lastScaleId_ = 0;
-    bool     wasFill_ = false, pendingCrash_ = false, dropArmed_ = false;
+    bool     wasFill_ = false, wasArp_ = false, pendingCrash_ = false, dropArmed_ = false;
 
     uint8_t  baseDeg_[16]   = {0};
     uint8_t  baseOct_[16]   = {0};
