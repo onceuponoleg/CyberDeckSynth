@@ -18,7 +18,7 @@ The **CyberDeckSynth** enclosure (**Rev V5.2 — Slim Acoustic, Pure Digital Mon
 | **Print Supports Required** | **Zero (0)** across all printable parts |
 | **Legend Method** | `0.6 mm` recessed graphics (3 layers @ `0.20 mm`) + matching `labels_inlay` STL for flush AMS 2-color printing |
 
-![CyberDeckSynth Photo #2](images/openscad_1.jpg)
+![CyberDeckSynth Photo #2](images/openscad_1.png)
 
 ## 2. Front Panel Ergonomics & Coordinate Zones
 
@@ -56,7 +56,7 @@ Three identical framed `62 × 55 mm` islands (`19 mm` inter-cluster gaps) housin
 * **Bottom Intake:** Parallel `54 × 3.8 mm` intake slots in the bottom lid directly beneath the electronics bay (the speaker chamber floor remains completely solid). Four `0.8 mm` recessed pockets (`Ø12.4 mm`) hold **Ø12 mm silicone feet**, lifting the chassis for unobstructed air intake.
 * **Rear & Side Exhaust:** Warm air vents through `14 × 3.4 mm` exhaust slots along the rear wall (`X = 20–96 mm`) and left wall (`Y = 76–144 mm`) adjacent to the dual ESP32-S3 modules.
 
-![CyberDeckSynth Photo #2](images/openscad_2.jpg)
+![CyberDeckSynth Photo #2](images/openscad_2.png)
 
 ## 4. Internal Electronics Bridge (`pcb_bridge`)
 
@@ -99,7 +99,7 @@ Set `PART_TO_RENDER` at the top of `cyber_deck_slim_acoustic-v5.2.scad` to inspe
 * **Supports:** **Disabled (OFF)** on every part.
 * **Tolerance Check:** Always print `calib_plate` first; if your brass inserts or hardware feel tight/loose, adjust `insert_d`, `d_enc`, `d_tog`, or `d_btn` at the top of the `.scad` file before printing `top_shell`.
 
-![CyberDeckSynth Photo #2](images/openscad_3.jpg)
+![CyberDeckSynth Photo #2](images/openscad_3.png)
 
 ## 6. Mechanical Hardware & Fastener BOM
 
