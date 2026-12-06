@@ -48,7 +48,7 @@ struct StepTriggers {
     uint8_t droneRootMidi  = 45;
     int8_t  droneChordSemi = 0;
     uint8_t droneScaleId   = 0;
-    uint8_t macroBar       = 0;     // 0..7 (8 тактов)
+    uint8_t macroBar       = 0;     // 0..7 (8 bars)
     float   macroEnergy    = 0.55f; // 0.0..1.0
     float   macroCutMod    = 0.0f;  // -0.05..+0.40
 };
@@ -64,7 +64,7 @@ struct ControlSnapshot {
     int16_t timb       = 50;
     int16_t shim       = 24;
 
-    // Независимый микшер всех дорожек (0..200%, управляется через TAP + энкодер)
+    // Independent mixer for all tracks (0..200%, controlled via TAP + encoder)
     int16_t drumGain   = 135; // TAP + BEAT
     int16_t bassGain   = 100; // TAP + GROWL
     int16_t leadGain   = 100; // TAP + CUT
@@ -78,7 +78,7 @@ struct ControlSnapshot {
     uint8_t eng        = 0;   // 0=SAW, 1=ACD (Acid/Hard-Sync), 2=PLK (Melodic Pluck)
     uint8_t dkill      = 0;
     uint8_t dropArmSeq = 0;
-    uint8_t arpStyle   = 0;   // Тумблер SPACE: 0=MEL, 1=POL, 2=TRM
+    uint8_t arpStyle   = 0;   // SPACE toggle: 0=MEL, 1=POL, 2=TRM
     uint8_t flavor     = 0;   // TAP + SPACE:   0=STD, 1=ETH, 2=BRN
     bool    arpHold    = false;
     bool    soloHold   = false;
@@ -257,7 +257,7 @@ public:
         }
         wasArp_ = c.arpHold;
 
-        // 0. УМНЫЙ КВАНТОВАННЫЙ AUTO-DROP ПО ОТПУСКАНИЮ
+        // 0. SMART QUANTIZED AUTO-DROP ON RELEASE
         if (dropArmed_ && (st == 0 || st <= 2)) {
             dropArmed_     = false;
             st             = 0;
@@ -271,7 +271,7 @@ public:
         uint8_t bar4 = macroBar_ & 3;
         out.rootMidi = rootMidi_;
 
-        // 0.5 ЖИВОЙ 8-ТАКТОВЫЙ «АВТО-ДЫХАНИЕ» АРАНЖИРОВЩИК
+        // 0.5 LIVE 8-BAR "AUTO-BREATHING" ARRANGER
         static const float BAR_CUT[8]    = {-0.05f, 0.00f, 0.06f, 0.12f, 0.18f, 0.22f, 0.25f, 0.30f};
         static const float BAR_ENERGY[8] = { 0.52f, 0.60f, 0.72f, 0.80f, 0.94f, 1.00f, 0.90f, 0.96f};
         float stepFrac = (float)st / 16.0f;
@@ -281,15 +281,15 @@ public:
         out.macroCutMod = BAR_CUT[macroBar_] + ((macroBar_ >= 6) ? (stepFrac * 0.11f) : 0.0f);
 
         static const int8_t SCALES[9][8] = {
-            {0, 1, 3, 5, 7, 8, 10, 12},   // 0: TECH DRK — Фригийский
-            {0, 1, 4, 5, 7, 8, 10, 12},   // 1: TECH MYS — Фригийский доминант (Хиджаз)
-            {0, 2, 3, 5, 7, 8, 10, 12},   // 2: SYNT DRK — Натуральный минор
-            {0, 2, 3, 5, 7, 9, 10, 12},   // 3: SYNT MYS — Дорийский минор (Blade Runner)
-            {0, 2, 3, 7, 8, 12, 14, 15},  // 4: CYBR DRK — Японский Хираёси
-            {0, 2, 3, 5, 7, 8, 11, 12},   // 5: CYBR MYS — Гармонический минор (Darksynth)
-            {0, 2, 3, 5, 7, 10, 12, 14},  // 6: ETH PENT — Этно-пентатоника
-            {0, 2, 3, 5, 7, 8, 10, 12},   // 7: ETH MIN  — Минорный этно-лад
-            {0, 2, 3, 5, 7, 9, 10, 12}    // 8: ETH DOR  — Степной дорийский
+            {0, 1, 3, 5, 7, 8, 10, 12},   // 0: TECH DRK - Phrygian
+            {0, 1, 4, 5, 7, 8, 10, 12},   // 1: TECH MYS - Phrygian dominant (Hijaz)
+            {0, 2, 3, 5, 7, 8, 10, 12},   // 2: SYNT DRK - Natural minor
+            {0, 2, 3, 5, 7, 9, 10, 12},   // 3: SYNT MYS - Dorian minor (Blade Runner)
+            {0, 2, 3, 7, 8, 12, 14, 15},  // 4: CYBR DRK - Japanese Hirajoshi
+            {0, 2, 3, 5, 7, 8, 11, 12},   // 5: CYBR MYS - Harmonic minor (Darksynth)
+            {0, 2, 3, 5, 7, 10, 12, 14},  // 6: ETH PENT - Ethno pentatonic
+            {0, 2, 3, 5, 7, 8, 10, 12},   // 7: ETH MIN  - Minor ethno scale
+            {0, 2, 3, 5, 7, 9, 10, 12}    // 8: ETH DOR  - Steppe Dorian
         };
         static const int8_t CHORD_TRIADS[9][3] = {
             {0, 3, 7},  // 0: TECH DRK
@@ -298,7 +298,7 @@ public:
             {0, 3, 7},  // 3: SYNT MYS
             {0, 3, 7},  // 4: CYBR DRK
             {0, 3, 7},  // 5: CYBR MYS
-            {0, 7, 12}, // 6: ETH/BRN открытая квинта + октава
+            {0, 7, 12}, // 6: ETH/BRN open fifth + octave
             {0, 5, 7},  // 7: ETH MIN sus4
             {0, 5, 7}   // 8: ETH DOR sus4
         };
@@ -319,7 +319,7 @@ public:
             {0,  0,  5, -2}
         };
 
-        // Этно-матрица FLAVOR (TAP + SPACE): 0=STD, 1=ETH, 2=BRN
+        // Ethno matrix FLAVOR (TAP + SPACE): 0=STD, 1=ETH, 2=BRN
         uint8_t flavor = c.flavor % 3;
         bool bourdonLock = (flavor == 2);
 
@@ -358,7 +358,7 @@ public:
         wasFill_ = c.fillHold;
 
         // ====================================================================
-        // 1. МУЗЫКАЛЬНЫЙ ГЕНЕРАТОР УДАРНЫХ
+        // 1. MUSICAL DRUM GENERATOR
         // ====================================================================
         if (!c.dkill && c.beat > 0) {
             uint8_t beat = (uint8_t)c.beat;
@@ -616,7 +616,7 @@ public:
                     generateArpStep(c, st, bar4, scaleIdx, chordSemi, SCALES, true, out);
                 }
             } else {
-                // ---------------- 2. БАСОВАЯ ПАРТИЯ ----------------
+                // ---------------- 2. BASSLINE ----------------
                 int baseBass = (int)rootMidi_ - 12 + (int)chordSemi;
                 while (baseBass < 34) baseBass += 12;
                 while (baseBass > 45) baseBass -= 12;
@@ -652,7 +652,7 @@ public:
                     out.bassVel   = out.dropImpact ? 1.0f : (out.bassAcc ? 1.0f : ((st % 4 == 0) ? 0.94f : 0.76f));
                 }
 
-                // ---------------- 3. ПОЛИФОНИЧЕСКИЕ АККОРДОВЫЕ СТАБЫ ----------------
+                // ---------------- 3. POLYPHONIC CHORD STABS ----------------
                 bool chordHit = false;
                 if (st == 0) {
                     chordHit = (c.tens >= 18) || (c.genre == 1) || (macroBar_ >= 4) || out.dropImpact;
@@ -679,7 +679,7 @@ public:
                     out.chordVel = clampf((0.38f + c.tens * 0.0046f) * macroChordBoost * flAtt, 0.25f, 0.90f);
                 }
 
-                // ---------------- 4. МЕЛОДИЯ / АДАПТИВНЫЙ АРПЕДЖИАТОР ----------------
+                // ---------------- 4. MELODY / ADAPTIVE ARPEGGIATOR ----------------
                 if (c.arpHold) {
                     generateArpStep(c, st, bar4, scaleIdx, chordSemi, SCALES, false, out);
                 } else if (c.dens > 2) {
@@ -802,7 +802,7 @@ private:
 
         if (style == 0) {
             if (c.eng == 1) {
-                // ACD: кислотная 303-линия со слайдами и октавными акцентами
+                // ACD: acid 303 line with slides and octave accents
                 static const uint8_t ACD_P[8] = {0, 0, 4, 2, 7, 4, 5, 1};
                 uint8_t k = effIdx & 7;
                 if (dir == 1)      k = 7 - k;
@@ -812,7 +812,7 @@ private:
                 if ((k == 4 || (dir == 3 && k == 1)) && c.tens > 35) mOct = 1;
                 vel   = (k == 0 || k == 4 || k == 6) ? 1.0f : 0.76f;
             } else if (c.eng == 2) {
-                // PLK: кристальный щипковый перебор с опорой на тонику
+                // PLK: crystal plucked arpeggio anchored on the tonic
                 static const uint8_t PLK_A[16] = {0, 2, 0, 4, 0, 5, 0, 7, 0, 5, 0, 4, 0, 3, 0, 2};
                 static const uint8_t PLK_B[16] = {0, 4, 5, 0, 7, 5, 4, 0, 0, 3, 4, 0, 5, 4, 2, 0};
                 uint8_t k = effIdx & 15;

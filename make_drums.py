@@ -47,7 +47,7 @@ def save_wav(filename, samples):
     print(f"[OK] {path} ({n / SR:.2f} s)")
 
 def gen_snare_linn():
-    # Хлесткий 80s LinnDrum gated snare с 12-битным окрасом
+    # Punchy 80s LinnDrum gated snare with 12-bit coloration
     rng = random.Random(101)
     n = int(SR * 0.34)
     bp_wire = Biquad("bp", 2800.0, 0.85)
@@ -63,17 +63,17 @@ def gen_snare_linn():
         body = math.sin(ph1) * math.exp(-t / 0.052) * 0.95 + math.sin(ph2) * math.exp(-t / 0.028) * 0.35
         nz = rng.uniform(-1.0, 1.0)
         crack = hp_snap.step(nz) * math.exp(-t / 0.007) * 1.15
-        # 80s gated tail: плотно держится ~115 мс, затем резко обрезается
+        # 80s gated tail: holds tight for ~115 ms, then cuts off sharply
         gate_env = 0.85 if t < 0.115 else 0.85 * math.exp(-(t - 0.115) / 0.038)
         wires = lp_gate.step(bp_wire.step(nz)) * gate_env * 0.95
         x = math.tanh((body + crack + wires) * 1.45)
         if i % 2 == 0:
-            hold = round(x * 2048.0) / 2048.0  # легкий 12-bit / 22 kHz хруст
+            hold = round(x * 2048.0) / 2048.0  # subtle 12-bit / 22 kHz crunch
         buf.append(x * 0.45 + hold * 0.55)
     save_wav("01_snare_linn.wav", buf)
 
 def gen_snare_808():
-    # Классический TR-808 snare (2 резонатора + резкий шум пружины)
+    # Classic TR-808 snare (2 resonators + snappy wire noise)
     rng = random.Random(202)
     n = int(SR * 0.28)
     hp = Biquad("hp", 2200.0, 0.85)
@@ -90,7 +90,7 @@ def gen_snare_808():
     save_wav("02_snare_808.wav", buf)
 
 def gen_clap_909():
-    # Классический 4-импульсный TR-909 clap + хвост через полосовой фильтр 1.15 кГц
+    # Classic 4-pulse TR-909 clap + tail through 1.15 kHz bandpass filter
     rng = random.Random(303)
     n = int(SR * 0.25)
     bp1 = Biquad("bp", 1180.0, 1.35)
@@ -119,7 +119,7 @@ def metallic_cluster(t, freqs):
     return s / len(freqs)
 
 def gen_hat_909(filename, dur, decay, open_hat=False):
-    # 6-осцилляторная металлическая матрица Roland + верхний перезвон
+    # 6-oscillator Roland metallic matrix + high shimmer
     rng = random.Random(404 if not open_hat else 505)
     n = int(SR * dur)
     f_core = (205.3, 304.4, 369.6, 522.7, 540.0, 800.0)
@@ -140,7 +140,7 @@ def gen_hat_909(filename, dur, decay, open_hat=False):
     save_wav(filename, buf)
 
 def gen_crash_909():
-    # Тарелка Crash на вход в дроп (богатый негармонический металлический спектр + хвост 1.05 с)
+    # Crash cymbal for drop entry (rich inharmonic metallic spectrum + 1.05 s tail)
     rng = random.Random(606)
     n = int(SR * 1.05)
     f_a = (295.0, 419.0, 587.0, 743.0, 1019.0, 1361.0)
@@ -167,4 +167,4 @@ if __name__ == "__main__":
     gen_hat_909("04_hat_ch_909.wav", 0.10, 0.020, open_hat=False)
     gen_hat_909("05_hat_oh_909.wav", 0.32, 0.110, open_hat=True)
     gen_crash_909()
-    print("\nГотово! Послушай файлы в raw_drums/ и запускай pack_samples.py")
+    print("\nDone! Listen to the files in raw_drums/ and run pack_samples.py")

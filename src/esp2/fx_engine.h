@@ -37,7 +37,7 @@ public:
     static constexpr size_t WARP_LEN  = 512;
     static constexpr size_t WARP_MASK = WARP_LEN - 1;
 
-    // На 22.05 кГц дают просторный холл 68..108 мс вместо «жестяной кастрюли» 34..54 мс
+    // At 22.05 kHz these yield a spacious 68..108 ms hall instead of a tinny 34..54 ms metallic ring
     static constexpr size_t C1_LEN = 1499, C2_LEN = 1787, C3_LEN = 2089, C4_LEN = 2381;
     static constexpr size_t A1_LEN = 347,  A2_LEN = 521;
 
@@ -123,7 +123,7 @@ public:
     }
 
     float process(float inL, float inR, const FxControl& c) {
-        // Control-rate (раз в 16 сэмплов): все деления и sqrtf вынесены из аудио-цикла!
+        // Control-rate (every 16 samples): all divisions and sqrtf are moved out of the audio loop!
         if ((ctrlDiv_++ & 15) == 0) {
             constexpr float FX_FADE_STEP = 16.0f / (2.5f * SAMPLE_RATE);
             if (c.fxoff) {
@@ -146,7 +146,7 @@ public:
             float beatSec = 60.0f / bpmSafe;
             scDec_        = clampf(1.0f - (3.5f / (beatSec * 0.62f * SAMPLE_RATE)), 0.9985f, 0.9999f);
 
-            // Пунктирная восьмая (0.75 доли) на половинной частоте 22.05 кГц
+            // Dotted eighth (0.75 beat) at half sample rate 22.05 kHz
             float beatSamp22 = (SAMPLE_RATE * 0.5f) * beatSec;
             echoTgtDel_      = clampf(beatSamp22 * 0.75f, 600.0f, (float)(ECHO_LEN - 64));
 
@@ -159,7 +159,7 @@ public:
         bool stopDown = (c.btnMask & MASK_BTN_STOP) != 0;
         bool riseDown = (c.btnMask & MASK_BTN_RISE) != 0;
 
-        // ---------------- 0. ОГИБАЮЩАЯ DJ WASH-OUT RISER ----------------
+        // ---------------- 0. DJ WASH-OUT RISER ENVELOPE ----------------
         if (riseDown && !c.fxoff) {
             wasRise_  = true;
             riseProg_ = fminf(1.0f, riseProg_ + (1.0f / (2.8f * SAMPLE_RATE)));
@@ -175,7 +175,7 @@ public:
         float rEff = riseProg_ * fxMix_;
         float r2   = rEff * rEff;
 
-        // ---------------- 1. САЙДЧЕЙН PUMP (0 делений на сэмпл) ----------------
+        // ---------------- 1. SIDECHAIN PUMP (0 divisions per sample) ----------------
         if (c.kickSeq != lastKickSeq_) {
             lastKickSeq_ = c.kickSeq;
             scEnv_  = 1.0f;
@@ -200,7 +200,7 @@ public:
             synthProc = inR * (1.0f - fxMix_) + gSig * fxMix_;
         }
 
-        // ---------------- 3. VOX (ЧИСТЫЙ 40..220%, ПОЛНОСТЬЮ ВНЕ DRV) ----------------
+        // ---------------- 3. VOX (CLEAN 40..220%, COMPLETELY OUTSIDE DRV) ----------------
         float voxRaw  = processVoxSample(c.voxSeq, c.voxIdx, (c.btnMask & MASK_BTN_VOX) != 0, c.rootNote);
         float voxDry  = 0.0f;
         float voxSend = 0.0f;
@@ -215,7 +215,7 @@ public:
             voxActEnv_ *= 0.9996f;
         }
 
-        // ---------------- 4. ШИММЕР-ХОЛЛ + ЭХО НА 22.05 КГЦ (В 2 РАЗА ЛЕГЧЕ И БЕЗ КАСТРЮЛИ!) ----------------
+        // ---------------- 4. SHIMMER HALL + ECHO AT 22.05 KHZ (2X LIGHTER AND NO TINNY RING!) ----------------
         float effShim = clampf(c.shim01 + r2 * 0.42f, 0.0f, 1.0f);
         float effEcho = clampf(c.echo01 + r2 * 0.32f, 0.0f, 1.0f);
 
@@ -250,11 +250,11 @@ public:
             echoWet     = echoOutCur_;
         }
 
-        // ---------------- 5. ТЁПЛЫЙ АНАЛОГОВЫЙ DRV (БЕЗ ЖЕСТЯНОГО ПЕСКА И IMD) ----------------
+        // ---------------- 5. WARM ANALOG DRV (NO HARSH FIZZ OR IMD) ----------------
         float cleanCore = (inL * 0.64f) + (synthProc * synthDuck * 0.68f);
         float dryCore   = cleanCore;
         if (effDrvMix > 0.002f) {
-            // Смягчаем резкий верх до сатуратора, чтобы хэты и синт давали тёплый рык, а не песок
+            // Soften harsh highs before the saturator so hats and synth produce warm growl instead of fizz
             drvInLp_   += (cleanCore - drvInLp_) * 0.38f;
             float pre   = clampf(drvInLp_ * 2.45f, -1.8f, 1.8f);
             float asym  = pre + 0.08f * pre * pre - 0.02f;
@@ -265,13 +265,13 @@ public:
             dryCore = cleanCore * (1.0f - effDrvMix) + driven * effDrvMix;
         }
 
-        // При включённом DRV шиммер слегка уступает место, чтобы не мутить перегруз
+        // When DRV is on, shimmer backs off slightly to avoid muddying the overdrive
         float shimLvl   = 1.0f - effDrvMix * 0.38f;
         float tailDuck  = synthDuck + (1.0f - synthDuck) * fmaxf(voxActEnv_ * 0.68f, rEff * 0.80f);
         float fxWetGain = (0.72f - effDrvMix * 0.14f) + r2 * 0.22f;
         float wetBus    = fastSoftClip((shimWet * shimLvl + echoWet) * wetNorm_ * 0.85f) * tailDuck * fxWetGain;
 
-        // Во время VOX музыка мягко приседает -> голос чистый и пробивной даже при DRV ON
+        // During VOX, music ducks gently -> voice stays clear and punchy even with DRV ON
         float musicDuck = 1.0f - voxActEnv_ * (0.20f + effDrvMix * 0.16f);
         float prePunch  = (dryCore * (1.0f - r2 * 0.35f) + wetBus) * musicDuck + voxDry;
 
@@ -284,7 +284,7 @@ public:
             mix = prePunch * (1.0f - fxMix_) + mix * fxMix_;
         }
 
-        // ---------------- 7. EQ + HPF 75 ГЦ + ЛИМИТЕР (ЧИСТЫЙ HEADROOM) ----------------
+        // ---------------- 7. EQ + 75 HZ HPF + LIMITER (CLEAN HEADROOM) ----------------
         eq_.setTargets(c.low01, c.mid01, c.high01);
         float sig = eq_.process(mix * 0.84f);
         sig = hpf_.process(sig);
@@ -293,7 +293,7 @@ public:
         float vizIn = (c.vol01 < 0.01f) ? 0.0f : sig;
         feedAnalyzer(vizIn, effStop);
 
-        // ---------------- 8. АНТИПОП FADE-IN + ГРОМКОСТЬ ----------------
+        // ---------------- 8. ANTI-POP FADE-IN + VOLUME ----------------
         if (bootGain_ < 1.0f) {
             bootGain_ = fminf(1.0f, bootGain_ + (1.0f / (0.40f * SAMPLE_RATE)));
         }
@@ -341,7 +341,7 @@ public:
     }
 
 private:
-    // Сверхбыстрый гладкий софт-клиппер (0 делений, C1-гладкий, точно 1.0 при |x| >= 1.5)
+    // Ultra-fast smooth soft-clipper (0 divisions, C1-continuous, exact 1.0 for |x| >= 1.5)
     static inline float fastSoftClip(float x) {
         if (x >  1.5f) return  1.0f;
         if (x < -1.5f) return -1.0f;
@@ -459,17 +459,17 @@ private:
         return sanitize(out);
     }
 
-    // Просторный тёплый Shimmer-холл (22.05 кГц): 0 делений, гладкий +12 без металлического +19
+    // Spacious warm Shimmer hall (22.05 kHz): 0 divisions, smooth +12 without metallic +19
     float processShimmerReverb22k(float in, float amt) {
         float sens = amt * (1.45f - 0.45f * amt);
 
-        // Обрез мути ниже ~400 Гц до холла и питч-шифтера
+        // Cut mud below ~400 Hz before the hall and pitch shifter
         shInHp_ += (in - shInHp_) * 0.11f;
         float hiIn    = in - shInHp_;
         float pitchIn = fastSoftClip(hiIn * 0.75f + lastRev_ * 0.14f);
         shimBuf_[shimWr_] = (int16_t)(pitchIn * 31000.0f);
 
-        // Гладкий +12 октавный шифтер (окно 93 мс, S-кривая кроссфейда = 0 щелчков)
+        // Smooth +12 octave shifter (93 ms window, S-curve crossfade = 0 clicks)
         constexpr float INV_SHIM = 2.0f / (float)SHIM_LEN;
         shDel1_ -= 1.0f;
         if (shDel1_ < 0.0f) shDel1_ += (float)SHIM_LEN;
@@ -489,7 +489,7 @@ private:
 
         float feed = hiIn * 0.56f + octUp * 0.48f;
         float fb   = clampf(0.56f + sens * 0.22f, 0.56f, 0.78f);
-        constexpr float damp = 0.42f; // Бархатное затухание ВЧ (никакой «кастрюли»!)
+        constexpr float damp = 0.42f; // Silky HF damping (no tinny ring!)
 
         float combSum = 0.0f;
         for (int k = 0; k < 4; k++) {
@@ -502,7 +502,7 @@ private:
         }
         float rev = combSum * 0.26f;
 
-        // 2 диффузора с плотным размытием 0.58 -> гладкий шлейф без металлических отзвуков
+        // 2 diffusers with dense 0.58 smearing -> smooth tail without metallic resonances
         for (int k = 0; k < 2; k++) {
             float bufOut = (float)aPtr_[k][aIdx_[k]] * INV_32000;
             float v = fastSoftClip(rev + bufOut * 0.58f);
@@ -511,18 +511,18 @@ private:
             if (++aIdx_[k] >= aLen_[k]) aIdx_[k] = 0;
         }
 
-        // Тёплый шелковистый LPF ~2.4 кГц + DC-блокер
+        // Warm silky LPF ~2.4 kHz + DC blocker
         shimPostLp_ += (rev - shimPostLp_) * 0.42f;
         revDc_      += (shimPostLp_ - revDc_) * 0.008f;
         lastRev_     = sanitize(shimPostLp_ - revDc_);
         return lastRev_ * (sens * 0.92f);
     }
 
-    // Чистое аналоговое темпо-эхо (22.05 кГц, 0 делений)
+    // Clean analog tempo echo (22.05 kHz, 0 divisions)
     float processEcho22k(float in, float amt) {
         float sens = amt * (1.40f - 0.40f * amt);
 
-        // Обрез низа ~300 Гц на входе эха
+        // Low-cut ~300 Hz at the echo input
         echoInHp_ += (in - echoInHp_) * 0.08f;
         float cleanIn = in - echoInHp_;
 
@@ -537,7 +537,7 @@ private:
 
         float delayed = ((float)echoBuf_[i0] * (1.0f - fr) + (float)echoBuf_[i1] * fr) * INV_32000;
 
-        // Аналоговый полосовой фильтр в петле (330 Гц .. 2.2 кГц) -> повторы тают мягко без каши
+        // Analog bandpass filter in the feedback loop (330 Hz .. 2.2 kHz) -> repeats melt smoothly without mud
         echoLp_ += (delayed - echoLp_) * 0.40f;
         echoHp_ += (echoLp_ - echoHp_) * 0.09f;
         float fbSig = echoLp_ - echoHp_;

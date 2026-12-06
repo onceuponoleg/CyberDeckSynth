@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 // --- Display ST7789 V2.2 (320x240 landscape, SPI_MODE0, INVON, MADCTL=0x60) ---
-// ВАЖНО: после SPI.begin(TFT_SCL, -1, TFT_SDA, -1) вызывать gpio_reset_pin(TFT_DC)
+// IMPORTANT: call gpio_reset_pin(TFT_DC) after SPI.begin(TFT_SCL, -1, TFT_SDA, -1)
 constexpr uint8_t TFT_CS_PIN   = 10;
 constexpr uint8_t TFT_SCL_PIN  = 11; // SCLK (swapped)
 constexpr uint8_t TFT_SDA_PIN  = 12; // MOSI (swapped)
@@ -16,7 +16,7 @@ constexpr uint8_t MUX_S1_PIN   = 9;
 constexpr uint8_t MUX_S2_PIN   = 46;
 constexpr uint8_t MUX_S3_PIN   = 0;
 
-// Каналы CD74HC4067 (C08 пустой — не опрашивать)
+// CD74HC4067 channels (C08 is empty - do not poll)
 constexpr uint8_t MUX_BTN_MUT    = 0;
 constexpr uint8_t MUX_BTN_FILL   = 1;
 constexpr uint8_t MUX_BTN_TAP    = 2;
@@ -38,7 +38,7 @@ constexpr bool TOG_MOOD_INV  = true;
 constexpr bool TOG_DRV_INV   = false;
 constexpr bool TOG_DKILL_INV = true;
 
-// --- Encoders ESP #1 (A, B, dir: +1 норма / -1 инверсия) ---
+// --- Encoders ESP #1 (A, B, dir: +1 normal / -1 inverted) ---
 struct EncPinDef { uint8_t pinA; uint8_t pinB; int8_t dir; };
 constexpr EncPinDef ENC_BPM   = { 1,  2,  1};
 constexpr EncPinDef ENC_TENS  = { 3,  4, -1}; // INVERTED

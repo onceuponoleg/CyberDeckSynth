@@ -14,7 +14,7 @@ inline float sanitize(float x) {
     return isfinite(x) ? x : 0.0f;
 }
 
-// Табличный синус (LUT 1024 + линейная интерполяция)
+// Sine lookup table (1024-entry LUT + linear interpolation)
 inline float* getSinLut() {
     static float lut[1024];
     return lut;
@@ -225,15 +225,15 @@ private:
     float tgtL_  = 1.0f, tgtM_  = 1.0f, tgtH_  = 1.0f;
 };
 
-// Студийный пиковый мастер-лимитер + DC-блокер перед MAX98357A
-// Удерживает плотный громкий звук без жесткого клиппинга даже при EQ+100% + DRV + FX
+// Studio peak master limiter + DC blocker before MAX98357A
+// Maintains punchy, loud audio without hard clipping even with EQ+100% + DRV + FX
 class MasterLimiter {
 public:
     void init(float sr = SAMPLE_RATE) {
         env_ = 0.0f;
         dc_  = 0.0f;
-        atk_ = 1.0f - expf(-1.0f / (0.0005f * sr)); // 0.5 мс быстрая ловля пиков
-        rel_ = 1.0f - expf(-1.0f / (0.075f  * sr)); // 75 мс музыкальный возврат
+        atk_ = 1.0f - expf(-1.0f / (0.0005f * sr)); // 0.5 ms fast peak catching
+        rel_ = 1.0f - expf(-1.0f / (0.075f  * sr)); // 75 ms musical release
     }
 
     float process(float x) {
@@ -246,7 +246,7 @@ public:
         float gain = (env_ > thresh) ? (thresh / (env_ + 0.0001f)) : 1.0f;
         float y = fastTanh(x * gain * 1.15f);
 
-        // Финальный DC-блокер бережет катушку динамика
+        // Final DC blocker protects the speaker voice coil
         dc_ += (y - dc_) * 0.0008f;
         return sanitize(y - dc_);
     }

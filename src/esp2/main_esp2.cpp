@@ -13,7 +13,7 @@ Preferences prefs;
 PacketParser<Msg1To2, 0xAA, 0x55> rxParser;
 static CyberFxEngine fxEngine;
 
-// RTC-флаги переживают программный ESP.restart(), но сбрасываются при полном снятии питания
+// RTC flags survive software ESP.restart(), but reset on full power cycle
 RTC_NOINIT_ATTR static uint32_t gRtcHealMagic;
 RTC_NOINIT_ATTR static uint8_t  gRtcHealCount;
 constexpr uint32_t RTC_HEAL_MAGIC = 0xC2D3E4F5u;
@@ -162,8 +162,8 @@ int16_t consumeEncDelta(int idx) {
     return constrain((int16_t)(steps * 2 * mul), (int16_t)-8, (int16_t)8);
 }
 
-// Буферы вынесены в static (0 нагрузки на стек задачи), блок 256 сэмплов (5.8 мс) ->
-// в 2 раза меньше накладных расходов I2S и огромный запас CPU на Core 0 без зависаний
+// Buffers moved to static (0 task stack overhead), 256-sample block (5.8 ms) ->
+// 2x lower I2S overhead and plenty of Core 0 CPU headroom with no stalls
 static int16_t gAudioRxBuf[512];
 static int16_t gAudioTxBuf[512];
 
@@ -225,7 +225,7 @@ void audioTaskEsp2(void*) {
             gAudioTxBuf[i * 2 + 1] = out16;
         }
 
-        // Обновляем спектр и осциллограф ~43 раза/сек вместо 344 раз/сек (экономия CPU в 8 раз!)
+        // Update spectrum and oscilloscope ~43 times/sec instead of 344 times/sec (8x CPU savings!)
         if ((++vizDiv & 3) == 0) {
             bool stopFrozen = ((c.btnMask & MASK_BTN_STOP) != 0) && !c.fxoff;
             fxEngine.snapshotVisualizer(locSpec, locWave, stopFrozen);

@@ -5,7 +5,7 @@
 #include "sequencer.h"
 #include "drum_samples.h"
 
-// ---------------- 0A. ПСИХОАКУСТИЧЕСКИЙ «ВИРТУАЛЬНЫЙ САБ-БАС» ----------------
+// ---------------- 0A. PSYCHOACOUSTIC "VIRTUAL SUB-BASS" ----------------
 class VirtualSubBass {
 public:
     void init() {
@@ -37,7 +37,7 @@ private:
     float hpDc_ = 0.0f, lpHarm_ = 0.0f, lpRumble_ = 0.0f;
 };
 
-// ---------------- 0B. КИНЕМАТОГРАФИЧНЫЙ ДРОН (CS-80 / ANALOG BRASS / GLASS AIR) ----------------
+// ---------------- 0B. CINEMATIC DRONE (CS-80 / ANALOG BRASS / GLASS AIR) ----------------
 class CinematicDrone {
 public:
     void init() {
@@ -111,7 +111,7 @@ public:
         float cut01   = c.cut   * 0.01f;
         float growl01 = c.growl * 0.01f;
 
-        // 1. САБ-СЛОЙ (шина L)
+        // 1. SUB LAYER (bus L)
         curSubFreq_ += 0.000035f * (tgtSubFreq_ - curSubFreq_);
         subPh_ += curSubFreq_ / SAMPLE_RATE;
         if (subPh_ >= 1.0f) subPh_ -= 1.0f;
@@ -121,11 +121,11 @@ public:
         subLp_ = sanitize(subLp_ + (0.018f + cut01 * 0.035f) * (subRaw - subLp_));
         outSubL = fastTanh(subLp_ * (1.25f + growl01 * 0.70f)) * 0.68f;
 
-        // 2. ПЭД / ДРОН (шина R)
+        // 2. PAD / DRONE (bus R)
         float padOut = 0.0f;
 
         if (c.eng == 2) {
-            // GLASS AIR DRONE (кристальный воздушный пэд)
+            // GLASS AIR DRONE (crystalline airy pad)
             float detune = 0.0014f + timb01 * 0.0032f;
             float airSum = 0.0f;
             for (int i = 0; i < 4; i++) {
@@ -148,7 +148,7 @@ public:
             lp1_ = sanitize(lp1_ + alpha * (airSum - lp1_));
             padOut = fastTanh(lp1_ * 1.10f) * 0.68f;
         } else if (c.eng == 1) {
-            // ANALOG BRASS DRONE (глубокие духовые квинты без резонаторного свиста)
+            // ANALOG BRASS DRONE (deep brass fifths without resonant whistle)
             float detune = 0.0032f + timb01 * 0.0055f;
             float brsSum = 0.0f;
             for (int i = 0; i < 4; i++) {
@@ -170,7 +170,7 @@ public:
             lp2_ = sanitize(lp2_ + alpha * (lp1_ - lp2_));
             padOut = fastTanh(lp2_ * (1.25f + growl01 * 0.80f)) * 0.72f;
         } else {
-            // Классический CS-80 хор (SAW)
+            // Classic CS-80 chorus (SAW)
             float detune = 0.0022f + timb01 * 0.0060f;
             float padSum = 0.0f;
             for (int i = 0; i < 4; i++) {
@@ -201,7 +201,7 @@ public:
             padOut = fastTanh(lp2_ * (1.20f + growl01 * 1.10f)) * 0.78f;
         }
 
-        // 3. АСИНХРОННЫЕ «ЗВЁЗДНЫЕ» ПЕРЕЛИВЫ
+        // 3. ASYNCHRONOUS "STARLIGHT" SHIMMERS
         if (starCooldown_ > 0) {
             starCooldown_--;
         } else if (c.dens > 8) {
@@ -267,7 +267,7 @@ private:
     int8_t   chordSemi_;
 };
 
-// ---------------- 1. СБАЛАНСИРОВАННЫЙ МУЛЬТИ-КИТ УДАРНЫХ ----------------
+// ---------------- 1. BALANCED MULTI-KIT DRUMS ----------------
 class DrumSynth {
 public:
     void init() {
@@ -469,7 +469,7 @@ private:
     float    snGain_ = 0.54f, clGain_ = 0.50f, htGain_ = 0.24f, crGain_ = 0.38f;
 };
 
-// ---------------- 2. БАСОВАЯ МАШИНА (MOOG + ACID 303) ----------------
+// ---------------- 2. BASS MACHINE (MOOG + ACID 303) ----------------
 class BassSynth {
 public:
     void init() {
@@ -557,7 +557,7 @@ private:
     uint8_t cnt_ = 0;
 };
 
-// ---------------- 3. ОСНОВНОЙ СИНТЕЗАТОР (0: SAW / 1: ACID + HARD-SYNC / 2: MELODIC PLUCK) ----------------
+// ---------------- 3. MAIN SYNTHESIZER (0: SAW / 1: ACID + HARD-SYNC / 2: MELODIC PLUCK) ----------------
 class LeadSynthDuo {
 public:
     void init() {
@@ -643,7 +643,7 @@ private:
         return (float)((int32_t)rng_) * 4.656612e-10f;
     }
 
-    // ---------------- ДВИЖОК 0: SUPERSAW ----------------
+    // ---------------- ENGINE 0: SUPERSAW ----------------
     float processSupersaw(float cut01, float timb01, float tens01, float leadVol, float respVol) {
         if (slide_) {
             curFreq_ += (tgtFreq_ - curFreq_) * 0.0026f;
@@ -692,8 +692,8 @@ private:
         return flt_.process(rawMain + rawResp);
     }
 
-    // ---------------- ДВИЖОК 1: ACID 303 + HARD-SYNC LEAD ----------------
-    // 0% TIMB = булькающий TB-303 Acid; 100% TIMB = выразительный киберпанк Hard-Sync
+    // ---------------- ENGINE 1: ACID 303 + HARD-SYNC LEAD ----------------
+    // 0% TIMB = squelchy TB-303 Acid; 100% TIMB = expressive cyberpunk Hard-Sync
     float processAcidSync(float cut01, float timb01, float tens01, float growl01,
                           float leadVol, float respVol) {
         if (slide_) {
@@ -719,7 +719,7 @@ private:
             p2_ += dtSync;
             if (p1_ >= 1.0f) {
                 p1_ -= 1.0f;
-                // Дробный сброс фазы ведомого осциллятора (классический аналоговый Hard-Sync без джиттера)
+                // Fractional phase reset of the slave oscillator (classic analog Hard-Sync without jitter)
                 float rst = p1_ * syncMult;
                 p2_ = rst - (float)((int)rst);
             } else if (p2_ >= 1.0f) {
@@ -752,7 +752,7 @@ private:
         }
 
         if ((cnt_++ & 7) == 0) {
-            float baseCut = 110.0f * powf(36.0f, cut01); // 110..3960 Гц
+            float baseCut = 110.0f * powf(36.0f, cut01); // 110..3960 Hz
             float envSpan = 850.0f + cut01 * 2900.0f + tens01 * 1500.0f;
             float dynCut  = clampf(baseCut + fEnv * envSpan, 100.0f, 8200.0f);
             float res     = clampf(0.28f + tens01 * 0.28f + growl01 * 0.14f, 0.24f, 0.64f);
@@ -761,14 +761,14 @@ private:
 
         float filt = flt_.process(rawMain + rawResp);
 
-        // Обрез мути ниже ~170 Гц -> кислотный лид пробивает микс, не конфликтуя с басом
+        // Cut mud below ~170 Hz -> acid lead punches through the mix without clashing with bass
         acdHp_ = sanitize(acdHp_ + (filt - acdHp_) * 0.024f);
         float clean = filt - acdHp_;
 
         return fastTanh(clean * (1.10f + growl01 * 0.50f)) * 0.80f;
     }
 
-    // ---------------- ДВИЖОК 2: PLK (ЧИСТЫЙ МЕЛОДИЧЕСКИЙ ПЛАК) ----------------
+    // ---------------- ENGINE 2: PLK (CLEAN MELODIC PLUCK) ----------------
     float processPluck(float cut01, float timb01, float tens01, float growl01,
                        float leadVol, float respVol) {
         if (slide_) {
@@ -850,7 +850,7 @@ private:
     float plkHarmEnv_ = 0.0f, plkClickEnv_ = 0.0f, plkHp_ = 0.0f;
 };
 
-// ---------------- 4. ПОЛИФОНИЧЕСКИЙ 3-НОТНЫЙ СТАБ (4-Й ГОЛОС) ----------------
+// ---------------- 4. POLYPHONIC 3-NOTE STAB (4TH VOICE) ----------------
 class ChordStabSynth {
 public:
     void init() {
@@ -900,7 +900,7 @@ private:
     float lp1_ = 0.0f, lp2_ = 0.0f;
 };
 
-// ---------------- ОБЪЕДИНЕННЫЙ ДВИЖОК ESP #1 ----------------
+// ---------------- UNIFIED ESP #1 ENGINE ----------------
 class SoundEngineEsp1 {
 public:
     void init() {
@@ -970,7 +970,7 @@ public:
         float timb01  = c.timb  * 0.01f;
         float tens01  = c.tens  * 0.01f;
 
-        // Индивидуальные громкости всех дорожек (0..200% через TAP + энкодер)
+        // Individual volumes for all tracks (0..200% via TAP + encoder)
         float drumVol  = clampf((float)c.drumGain  * 0.01f, 0.0f, 2.00f) * (1.0f + dropBoostEnv_ * 0.22f);
         float bassVol  = clampf((float)c.bassGain  * 0.01f, 0.0f, 2.00f);
         float leadVol  = clampf((float)c.leadGain  * 0.01f, 0.0f, 2.00f);
@@ -990,7 +990,7 @@ public:
             drone_.render(c, macroEnergySmooth_, droneSubL, dronePadR);
         }
 
-        // ШИНА L: Бочка + Бас + Саб дрона + Перкуссия
+        // BUS L: Kick + Bass + Drone Sub + Percussion
         float dryBass = bSig * 0.84f * bassVol * (1.0f - droneMix_ * 0.92f) +
                         droneSubL * droneVol * droneMix_;
         float lowRaw  = kickSig * drumVol * 0.84f + dryBass;
@@ -1000,7 +1000,7 @@ public:
         float drumTop = percSig * drumVol * 0.82f;
         outL = fastTanh((lowBus + drumTop) * 0.88f);
 
-        // ШИНА R: Лид + Ответ + Аккордовые стабы <-> Пэд дрона
+        // BUS R: Lead + Response + Chord Stabs <-> Drone Pad
         float synthKeep  = c.arpHold ? 0.85f : (1.0f - droneMix_ * 0.92f);
         float chordScale = (c.eng == 2) ? 0.42f : ((c.eng == 1) ? 0.46f : 0.56f);
         float normR      = sSig * 0.86f * synthKeep +

@@ -36,14 +36,14 @@ static volatile uint8_t gScaleId   = 0;
 static volatile uint8_t gDnaIdx    = 0;
 
 uint8_t  gDrv       = 0;
-uint8_t  gVoxGain   = 100; // 40..220%, цикличный шаг по TAP + VOX
+uint8_t  gVoxGain   = 100; // 40..220%, cyclic step via TAP + VOX
 uint8_t  gResetSeq  = 0;
 Msg2To1  e2         = {};
 bool     e2Online   = false;
 uint32_t lastE2Ms   = 0;
 uint8_t  lastEvSeq  = 0;
 
-// 10 классических темпов для зажатого TAP + кручение BPM
+// 10 classic tempos for holding TAP + turning BPM
 static constexpr uint8_t NUM_CLASSIC_BPMS = 10;
 static const int16_t CLASSIC_BPMS[NUM_CLASSIC_BPMS] = {
     75, 85, 92, 100, 110, 118, 124, 128, 136, 145
@@ -61,7 +61,7 @@ static const char* CLASSIC_BPM_HINT[NUM_CLASSIC_BPMS] = {
     "HARD / INDUSTRIAL"
 };
 
-// ---------------- NVS АВТОСОХРАНЕНИЕ ПАРАМЕТРОВ ESP #1 ----------------
+// ---------------- NVS AUTO-SAVE OF ESP #1 PARAMETERS ----------------
 struct SavedBrain {
     uint32_t magic;
     int16_t  bpm;
@@ -163,7 +163,7 @@ inline void armSmartDrop() {
     publishCtrl();
 }
 
-// ---------------- ФОНОВЫЙ ОПРОС 7 ЭНКОДЕРОВ + УСКОРЕНИЕ ----------------
+// ---------------- BACKGROUND POLLING OF 7 ENCODERS + ACCELERATION ----------------
 static const int8_t QUAD_LUT[16] = {
      0, -1,  1,  0,
      1,  0,  0, -1,
@@ -234,7 +234,7 @@ uint16_t readMuxRaw() {
     return mask;
 }
 
-// ---------------- АУДИОЯДРО CORE 0 (I2S SLAVE TX) ----------------
+// ---------------- CORE 0 AUDIO ENGINE (I2S SLAVE TX) ----------------
 void audioTaskEsp1(void*) {
     int16_t buf[256];
     uint32_t sampleCnt   = 0;
@@ -527,7 +527,7 @@ void loop() {
     static bool     spaceInit    = false;
     static uint8_t  lastRawSpace = 0;
 
-    // Цикличный шаг громкости голоса VOX (40% -> 220% -> 40%) по TAP + VOX
+    // Cyclic VOX voice volume step (40% -> 220% -> 40%) via TAP + VOX
     static bool     prevVoxDown  = false;
     static int8_t   voxGainDir   = 1;
 
@@ -537,7 +537,7 @@ void loop() {
 
     bool tapHeldNow = muxInit && ((stableMux & (1 << MUX_BTN_TAP)) != 0);
 
-    // 1. Прием бинарных пакетов от ESP #2 + SPACE + TAP+VOX + Auto-Drop
+    // 1. Receive binary packets from ESP #2 + SPACE + TAP+VOX + Auto-Drop
     while (Serial1.available()) {
         Msg2To1 pkt;
         if (rxParser.feed((uint8_t)Serial1.read(), pkt)) {
@@ -591,7 +591,7 @@ void loop() {
 
             if (ctrlChanged) publishCtrl();
 
-            // Зажатый TAP + нажатие VOX -> цикличная громкость голоса 40% <-> 220% (шаг 20%)
+            // Hold TAP + press VOX -> cyclic voice volume 40% <-> 220% (20% step)
             bool voxDownNow = (e2.btn_mask & MASK_BTN_VOX) != 0;
             bool suppressVoxPopup = false;
             if (voxDownNow && !prevVoxDown && tapHeldNow) {
@@ -641,7 +641,7 @@ void loop() {
         while (Serial1.available()) Serial1.read();
     }
 
-    // 2. Опрос 7 энкодеров ESP #1 (+ TAP + энкодер = 10 темпов и микшер всех 6 дорожек)
+    // 2. Poll 7 ESP #1 encoders (+ TAP + encoder = 10 tempos and 6-track mixer)
     int16_t* targets[7] = {&ctrl.bpm, &ctrl.tens, &ctrl.deja, &ctrl.dens, &ctrl.beat, &ctrl.cut, &ctrl.growl};
     int16_t  mins[7]    = {60,  0,   0,   0,   0,   0,   0};
     int16_t  maxs[7]    = {180, 100, 100, 100, 100, 100, 100};
@@ -670,7 +670,7 @@ void loop() {
 
         if (tapHeldNow) {
             if (i == 0) {
-                // TAP + BPM -> 10 классических темпов
+                // TAP + BPM -> 10 classic tempos
                 uint32_t now = millis();
                 if (now - lastPresetBpmMs < 90) continue;
                 lastPresetBpmMs = now;
@@ -697,27 +697,27 @@ void loop() {
                 uint8_t pct = (uint8_t)(((uint16_t)pick * 100) / (NUM_CLASSIC_BPMS - 1));
                 hud.showPopup("01 BRAIN", "BPM PRESET", vbuf, CLASSIC_BPM_HINT[pick], pct, COL_MAGENTA);
             } else if (i == 1) {
-                // TAP + TENS -> громкость аккордовых стабов (0..200%)
+                // TAP + TENS -> chord stabs volume (0..200%)
                 adjustTrackGain(ctrl.chordGain, d, "CHD VOL",
                                 "CHORDS MUTED", "SOFT CHORDS", "BALANCED CHORDS", "FULL CHORD BOOST", COL_CYAN);
             } else if (i == 2) {
-                // TAP + DEJA -> громкость авто-дрона (0..200%)
+                // TAP + DEJA -> auto-drone volume (0..200%)
                 adjustTrackGain(ctrl.droneGain, d, "DRN VOL",
                                 "DRONE MUTED", "SOFT DRONE", "BALANCED DRONE", "DEEP DRONE BOOST", COL_MAGENTA);
             } else if (i == 3) {
-                // TAP + DENS -> громкость 2-го голоса Call & Response (0..200%)
+                // TAP + DENS -> 2nd voice Call & Response volume (0..200%)
                 adjustTrackGain(ctrl.respGain, d, "RSP VOL",
                                 "RESP MUTED", "SOFT RESPONSE", "BALANCED RESPONSE", "LOUD RESPONSE", COL_GREEN);
             } else if (i == 4) {
-                // TAP + BEAT -> громкость ударных (0..200%)
+                // TAP + BEAT -> drums volume (0..200%)
                 adjustTrackGain(ctrl.drumGain, d, "DRM VOL",
                                 "DRUMS MUTED", "SOFT DRUMS", "BALANCED PUNCH", "CLUB DRUM BOOST", COL_ORANGE);
             } else if (i == 5) {
-                // TAP + CUT -> громкость основной мелодии / лида (0..200%)
+                // TAP + CUT -> main melody / lead volume (0..200%)
                 adjustTrackGain(ctrl.leadGain, d, "LED VOL",
                                 "LEAD MUTED", "SOFT LEAD", "BALANCED LEAD", "FRONT LEAD BOOST", COL_YELLOW);
             } else if (i == 6) {
-                // TAP + GROWL -> громкость басовой дорожки (0..200%)
+                // TAP + GROWL -> bass track volume (0..200%)
                 adjustTrackGain(ctrl.bassGain, d, "BAS VOL",
                                 "BASS MUTED", "SOFT BASS", "BALANCED BASS", "HEAVY SUB BOOST", COL_ORANGE);
             }
@@ -746,7 +746,7 @@ void loop() {
     }
     if (ctrlDirty) publishCtrl();
 
-    // 3. Опрос мультиплексора CD74HC4067
+    // 3. Poll CD74HC4067 multiplexer
     if (millis() - lastMuxMs >= 8) {
         lastMuxMs = millis();
         uint16_t cur = readMuxRaw();
@@ -909,12 +909,12 @@ void loop() {
         }
     }
 
-    // 4. Фоновое автосохранение в NVS
+    // 4. Background auto-save to NVS
     if (nvsDirty && (millis() - nvsLastModMs >= 4500)) {
         saveBrainPrefs();
     }
 
-    // 5. Синхра на ESP #2
+    // 5. Sync to ESP #2
     uint8_t curKick = gKickSeq;
     if (curKick != lastSentKick || (millis() - lastTxMs >= 10)) {
         lastSentKick = curKick;
@@ -922,7 +922,7 @@ void loop() {
         sendToEsp2();
     }
 
-    // 6. Неоновая вспышка HUD Strobe ровно на ударе Auto-Drop
+    // 6. Neon HUD Strobe flash right on Auto-Drop impact
     uint8_t curDrop = gDropFireSeq;
     if (curDrop != lastDropFireSeq) {
         lastDropFireSeq = curDrop;
@@ -931,7 +931,7 @@ void loop() {
     }
     hud.tickStrobe();
 
-    // 7. Обновление Smart HUD
+    // 7. Update Smart HUD
     hud.updateStep(gStep, ctrl);
     if (millis() - lastUiMs >= 40) {
         lastUiMs = millis();

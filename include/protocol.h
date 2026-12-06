@@ -59,7 +59,7 @@ inline uint8_t calcCrc8(const uint8_t* data, size_t len) {
     return crc;
 }
 
-// Пакет ESP #1 -> ESP #2
+// Packet ESP #1 -> ESP #2
 struct __attribute__((packed)) Msg1To2 {
     uint8_t  magic0;     // 0xAA
     uint8_t  magic1;     // 0x55
@@ -69,15 +69,15 @@ struct __attribute__((packed)) Msg1To2 {
     uint8_t  mood;       // 0=DRK, 1=MYS
     uint8_t  drv;        // 0=CLEAN, 1=DRIVE
     uint8_t  dkill;      // 0=ON, 1=MUTED
-    uint8_t  kick_seq;   // инкремент на каждом ударе бочки
+    uint8_t  kick_seq;   // increments on every kick hit
     uint8_t  root_note;  // MIDI note
-    uint8_t  scale_id;   // индекс лада
-    uint8_t  reset_seq;  // инкремент при общем сбросе пресета (SEED+MUT)
-    uint8_t  vox_gain;   // громкость VOX 40..160% (управляется TAP + VOX)
+    uint8_t  scale_id;   // scale index
+    uint8_t  reset_seq;  // increments on full preset reset (SEED+MUT)
+    uint8_t  vox_gain;   // VOX gain 40..160% (controlled via TAP + VOX)
     uint8_t  crc;
 };
 
-// Пакет ESP #2 -> ESP #1
+// Packet ESP #2 -> ESP #1
 struct __attribute__((packed)) Msg2To1 {
     uint8_t magic0;      // 0x55
     uint8_t magic1;      // 0xAA
@@ -93,14 +93,14 @@ struct __attribute__((packed)) Msg2To1 {
     uint8_t btn_mask;    // MASK_BTN_*
     uint8_t space_mode;  // 0..2 (ARP MODE / TAP+FLAVOR)
     uint8_t fxoff;       // 0=FX ON, 1=SMOOTH 2.5S FX KILL
-    uint8_t i2s_ok;      // 1 если с ESP #1 идет аудиопоток
+    uint8_t i2s_ok;      // 1 if audio stream is arriving from ESP #1
     uint8_t vu_peak;     // 0..100
     uint8_t ev_id;       // Esp2EventId
     uint8_t ev_val;      // 0..100
-    uint8_t ev_seq;      // счетчик событий
-    uint8_t spec[16];    // 16 полос спектра (0..100)
-    int8_t  wave[32];    // 32 точки осциллографа (-100..+100)
-    char    vox_tag[10]; // Тег активного VOX-сэмпла (null-terminated)
+    uint8_t ev_seq;      // event counter
+    uint8_t spec[16];    // 16 spectrum bands (0..100)
+    int8_t  wave[32];    // 32 oscilloscope points (-100..+100)
+    char    vox_tag[10]; // Active VOX sample tag (null-terminated)
     uint8_t crc;
 };
 

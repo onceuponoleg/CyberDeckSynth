@@ -97,7 +97,7 @@ public:
         SPI.endTransaction();
     }
 
-    // Быстрая заливка готового RGB565 (big-endian) буфера одной SPI-транзакцией (0 мерцания)
+    // Fast blit of a pre-rendered RGB565 (big-endian) buffer in a single SPI transaction (zero flicker)
     void pushBytes(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint8_t* data, size_t len) {
         if (w == 0 || h == 0 || x >= TFT_W || y >= TFT_H || !data || len == 0) return;
         setAddrWindow(x, y, x + w - 1, y + h - 1);

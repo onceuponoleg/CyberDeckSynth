@@ -21,7 +21,7 @@ public:
 
     uint8_t viewMode() const { return viewMode_; }
 
-    // Запуск 3-кадровой визуальной вспышки при срабатывании Auto-Drop
+    // Trigger a 3-frame visual strobe flash when Auto-Drop fires
     void triggerDropStrobe(uint16_t accentCol) {
         strobeCol_    = accentCol;
         strobeStage_  = 1;
@@ -191,7 +191,7 @@ public:
             return;
         }
 
-        // ---------------- РЕЖИМ 0: КОКПИТ ПАРАМЕТРОВ ----------------
+        // ---------------- MODE 0: PARAMETER COCKPIT ----------------
         if (!dashInit_) {
             tft_->fillRect(8, 30, 304, 116, COL_BG);
             tft_->fillRect(159, 32, 2, 112, COL_BORDER);
@@ -279,7 +279,7 @@ public:
             }
         }
 
-        // Строка статусов: стиль ARP (A:MEL/POL/TRM) + FLAVOR (STD/ETH/BRN) + FX/DRY
+        // Status row: ARP style (A:MEL/POL/TRM) + FLAVOR (STD/ETH/BRN) + FX/DRY
         uint8_t spFx = (uint8_t)((c.arpStyle & 3) |
                                  ((c.flavor & 3) << 2) |
                                  ((e2.fxoff ? 1 : 0) << 4) |
