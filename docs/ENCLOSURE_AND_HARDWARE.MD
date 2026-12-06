@@ -2,7 +2,9 @@
 
 The **CyberDeckSynth** enclosure (**Rev V5.2 — Slim Acoustic, Pure Digital Mono**) is a parametric, 100% support-free 3D-printable chassis authored in OpenSCAD (`cad/cyber_deck_slim_acoustic-v5.2.scad`). It is engineered to fit in a single print on a **256 × 256 mm** build plate (such as a **Bambu Lab P1S**) while integrating a sealed acoustic speaker chamber, passive convection cooling, multi-color AMS panel legends, and tool-free USB-C access for flashing both ESP32-S3 boards.
 
----
+![CyberDeckSynth Photo #2](docs/images/showcase_6.jpg)
+
+
 
 ## 1. Overall Dimensions & Mechanical Specifications
 
@@ -16,7 +18,7 @@ The **CyberDeckSynth** enclosure (**Rev V5.2 — Slim Acoustic, Pure Digital Mon
 | **Print Supports Required** | **Zero (0)** across all printable parts |
 | **Legend Method** | `0.6 mm` recessed graphics (3 layers @ `0.20 mm`) + matching `labels_inlay` STL for flush AMS 2-color printing |
 
----
+![CyberDeckSynth Photo #2](docs/images/openscad_1.jpg)
 
 ## 2. Front Panel Ergonomics & Coordinate Zones
 
@@ -40,7 +42,7 @@ Three identical framed `62 × 55 mm` islands (`19 mm` inter-cluster gaps) housin
 * **Blue Cluster (`02 SOUND`):** `SOLO`, `FILL`, `OCT-`, `OCT+`
 * **Red Cluster (`03 WARP FX`):** `STUT`, `STOP`, `RISE`, `VOX`
 
----
+
 
 ## 3. Acoustic Chamber & Thermal Design
 
@@ -54,7 +56,7 @@ Three identical framed `62 × 55 mm` islands (`19 mm` inter-cluster gaps) housin
 * **Bottom Intake:** Parallel `54 × 3.8 mm` intake slots in the bottom lid directly beneath the electronics bay (the speaker chamber floor remains completely solid). Four `0.8 mm` recessed pockets (`Ø12.4 mm`) hold **Ø12 mm silicone feet**, lifting the chassis for unobstructed air intake.
 * **Rear & Side Exhaust:** Warm air vents through `14 × 3.4 mm` exhaust slots along the rear wall (`X = 20–96 mm`) and left wall (`Y = 76–144 mm`) adjacent to the dual ESP32-S3 modules.
 
----
+![CyberDeckSynth Photo #2](docs/images/openscad_2.jpg)
 
 ## 4. Internal Electronics Bridge (`pcb_bridge`)
 
@@ -72,7 +74,7 @@ Instead of mounting boards directly to the floor (which complicates servicing), 
 * In Rev V5.2, the external rear `12.0 × 6.6 mm` panel-mount **USB-C 6-pin** port (centered at `X = 124.5, Z = 17.5 mm`) carries **5V/GND power only**.
 * Both ESP32-S3 cradles feature open `Y+` end walls opening into a `70 × 15 mm` bridge notch (`Y > 141.5 mm`), giving unobstructed physical clearance for standard USB-C data cables to flash ESP #1 and ESP #2 directly whenever the bottom lid is removed.
 
----
+
 
 ## 5. OpenSCAD Render Modes & 3D Printing Guide
 
@@ -97,7 +99,7 @@ Set `PART_TO_RENDER` at the top of `cyber_deck_slim_acoustic-v5.2.scad` to inspe
 * **Supports:** **Disabled (OFF)** on every part.
 * **Tolerance Check:** Always print `calib_plate` first; if your brass inserts or hardware feel tight/loose, adjust `insert_d`, `d_enc`, `d_tog`, or `d_btn` at the top of the `.scad` file before printing `top_shell`.
 
----
+![CyberDeckSynth Photo #2](docs/images/openscad_3.jpg)
 
 ## 6. Mechanical Hardware & Fastener BOM
 
@@ -112,7 +114,7 @@ Set `PART_TO_RENDER` at the top of `cyber_deck_slim_acoustic-v5.2.scad` to inspe
 | **1** | Panel-mount 6-pin USB-C socket | Rear `5V/GND` power input (`12.0 × 6.6 mm` cutout) |
 | **1** | **diymore 2"** full-range mono speaker (4Ω / 3W) | Upper-right sealed chamber (`42 × 42 mm` mounting square) |
 
----
+
 
 ## 7. Assembly Order
 
