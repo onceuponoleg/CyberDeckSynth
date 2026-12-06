@@ -9,7 +9,7 @@ No custom PCB is required, every part is off-the-shelf, and the acoustic case pr
 ![CyberDeckSynth Photo #2](docs/images/2.jpg)
 
 ## Demo
-Video demo is available on [YouTube](https://youtu.be/wwtPYS6dv0I?si=pN3J2uyvj4zPo4TN).
+Video demo is available on [YouTube](https://www.youtube.com/watch?v=atZHXa0Md14).
 
 ## Key Highlights
 
