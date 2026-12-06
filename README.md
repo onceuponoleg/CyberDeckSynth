@@ -1,11 +1,15 @@
-# CyberDeckSynth (V2.2 PRO)
+# CyberDeckSynth (release)
 
-**CyberDeckSynth** is a standalone, dual-ESP32 hardware generative groovebox, synthesizer, and live performance FX deck. Designed around a strict **Harmonic Lock** music engine and a tactile zero-menu interface, it lets performers sculpt Techno, Synthwave, and Cyberpunk tracks in real time without ever hitting a wrong note.
+**You don't need to know music theory or play any instrument to jam on hardware.** 
 
-![CyberDeckSynth Photo #1](docs/images/1.jpg)
+**CyberDeckSynth** is a standalone, dual-ESP32-S3 generative groovebox, synthesizer, and live FX deck built for non-musicians and DIY makers. Powered by a strict **Harmonic Lock** engine and a zero-menu tactile front panel, it lets you turn knobs, flip metal toggles, and hit glowing performance buttons to sculpt real Techno, Synthwave, and Cyberpunk tracks in real time—with zero chance of hitting a wrong note.
+
+No custom PCB is required, every part is off-the-shelf, and the acoustic case prints 100% support-free on a standard 3D printer—just plug in a single USB-C cable and start jamming.
+
+![CyberDeckSynth Photo #2](docs/images/2.jpg)
 
 ## Demo
-10min video demo is available on [YouTube](https://youtu.be/wwtPYS6dv0I?si=pN3J2uyvj4zPo4TN).
+Video demo is available on [YouTube](https://www.youtube.com/watch?v=atZHXa0Md14).
 
 ## Key Highlights
 
@@ -20,7 +24,7 @@
 * **3-Mode Zero-Flicker Smart HUD (ST7789 320×240):** Real-time Synth Cockpit, 16-Band Spectrum Analyzer, and Cyber Oscilloscope with interactive glitch/freeze FX states and pop-up parameter telemetry.
 * **Auto-Saving NVS Memory:** All encoder states persist automatically across power cycles with a single 2-button hardware factory reset.
 
-![CyberDeckSynth Photo #2](docs/images/2.jpg)
+![CyberDeckSynth Photo #1](docs/images/1.jpg)
 
 ## Quick-Start Control Map
 
