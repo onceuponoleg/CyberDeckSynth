@@ -1,13 +1,15 @@
 # CyberDeckSynth (release)
 
-**You don't need to know music theory—or play any instrument—to jam on hardware.** **CyberDeckSynth** is a standalone, dual-ESP32-S3 generative groovebox, synthesizer, and live FX deck built for non-musicians and DIY makers. Powered by a strict **Harmonic Lock** engine and a zero-menu tactile front panel, it lets you turn knobs, flip metal toggles, and hit glowing performance buttons to sculpt real Techno, Synthwave, and Cyberpunk tracks in real time—with zero chance of hitting a wrong note.
+**You don't need to know music theory or play any instrument to jam on hardware.** 
+
+**CyberDeckSynth** is a standalone, dual-ESP32-S3 generative groovebox, synthesizer, and live FX deck built for non-musicians and DIY makers. Powered by a strict **Harmonic Lock** engine and a zero-menu tactile front panel, it lets you turn knobs, flip metal toggles, and hit glowing performance buttons to sculpt real Techno, Synthwave, and Cyberpunk tracks in real time—with zero chance of hitting a wrong note.
 
 No custom PCB is required, every part is off-the-shelf, and the acoustic case prints 100% support-free on a standard 3D printer—just plug in a single USB-C cable and start jamming.
 
 ![CyberDeckSynth Photo #2](docs/images/2.jpg)
 
 ## Demo
-10min video demo is available on [YouTube](https://youtu.be/wwtPYS6dv0I?si=pN3J2uyvj4zPo4TN).
+Video demo is available on [YouTube](https://youtu.be/wwtPYS6dv0I?si=pN3J2uyvj4zPo4TN).
 
 ## Key Highlights
 
